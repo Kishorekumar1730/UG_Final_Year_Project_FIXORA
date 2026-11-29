@@ -1,6 +1,6 @@
 from typing import Optional, List, Dict, Any
 from datetime import datetime
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class MatchingRequestCreate(BaseModel):
@@ -13,6 +13,22 @@ class MatchingRequestCreate(BaseModel):
     customer_longitude: Optional[float] = Field(default=None, ge=-180.0, le=180.0, description="Override service longitude")
     max_distance_km: Optional[float] = Field(default=25.0, gt=0, le=100.0, description="Maximum geofence search radius in km")
     limit: Optional[int] = Field(default=5, ge=1, le=20, description="Maximum number of ranked providers to return")
+
+    @model_validator(mode="before")
+    @classmethod
+    def alias_matching_inputs(cls, data: Any) -> Any:
+        if isinstance(data, dict):
+            if "customer_latitude" not in data and "customer_lat" in data:
+                data["customer_latitude"] = data["customer_lat"]
+            if "customer_longitude" not in data and "customer_lon" in data:
+                data["customer_longitude"] = data["customer_lon"]
+            if "service_item_id" not in data and "service_id" in data:
+                data["service_item_id"] = data["service_id"]
+            if "max_distance_km" not in data and "max_radius_km" in data:
+                data["max_distance_km"] = data["max_radius_km"]
+            if "limit" not in data and "top_k" in data:
+                data["limit"] = data["top_k"]
+        return data
 
 
 class MatchFactorBreakdown(BaseModel):
