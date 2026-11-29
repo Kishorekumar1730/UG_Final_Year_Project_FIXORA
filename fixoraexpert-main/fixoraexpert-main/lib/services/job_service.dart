@@ -8,6 +8,7 @@ import '../models/notification_model.dart';
 import '../models/technician_model.dart';
 import '../models/location_model.dart';
 import 'firebase_service.dart';
+import 'fixora_api_client.dart';
 
 class JobService {
   static const String _jobRequestsKey = '@fixora_expert_job_requests_v2';
@@ -609,6 +610,32 @@ class JobService {
   }
 
   static void _syncRemoteRequestsInBackground() {
+    // 1. Primary: Sync live bookings from FIXORA Independent FastAPI Backend
+    FixoraApiClient.fetchAvailableRequests().then((backendList) async {
+      if (backendList.isNotEmpty) {
+        final List<JobRequestModel> parsed =
+            backendList.map((m) => JobRequestModel.fromJson(m)).toList();
+        final all = await getAllJobRequests();
+        for (final p in parsed) {
+          final idx = all.indexWhere((r) => r.id == p.id);
+          if (idx != -1) {
+            all[idx] = p;
+          } else {
+            all.insert(0, p);
+          }
+        }
+        _inMemoryRequests = all;
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString(
+          _jobRequestsKey,
+          jsonEncode(all.map((r) => r.toJson()).toList()),
+        );
+      }
+    }).catchError((e) {
+      debugPrint('[JobService] Backend job sync note: $e');
+    });
+
+    // 2. Secondary: Firestore synchronization
     FixoraFirebaseService.getJobRequests().then((remoteRequests) async {
       if (remoteRequests.isNotEmpty) {
         _inMemoryRequests = remoteRequests;
@@ -1334,16 +1361,34 @@ class JobService {
     required String newStatus,
     TechnicianModel? technician,
   }) async {
-    // 1. Update in Firebase Firestore
-    FixoraFirebaseService.updateJobStatus(
-      requestId: requestId,
-      newStatus: newStatus,
-      technicianId: technician?.id,
-      technicianLatitude: technician?.latitude,
-      technicianLongitude: technician?.longitude,
-    );
+    // 1. Primary: Update on FIXORA Independent FastAPI Backend
+    if (newStatus == 'COMPLETED') {
+      FixoraApiClient.completeJob(requestId);
+    } else if (newStatus == 'DECLINED') {
+      FixoraApiClient.declineJob(requestId);
+    } else {
+      FixoraApiClient.updateJobStatus(
+        requestId,
+        newStatus,
+        latitude: technician?.latitude,
+        longitude: technician?.longitude,
+      );
+    }
 
-    // 2. Update local storage cache
+    // 2. Secondary: Update in Firebase Firestore
+    try {
+      FixoraFirebaseService.updateJobStatus(
+        requestId: requestId,
+        newStatus: newStatus,
+        technicianId: technician?.id,
+        technicianLatitude: technician?.latitude,
+        technicianLongitude: technician?.longitude,
+      );
+    } catch (e) {
+      debugPrint('[JobService] Firestore updateJobStatus note: $e');
+    }
+
+    // 3. Update local storage cache
     final all = await getAllJobRequests();
     final index = all.indexWhere((r) => r.id == requestId);
     if (index == -1) {
@@ -1481,7 +1526,7 @@ class JobService {
     await prefs.setBool(_availabilityKey, available);
   }
 
-  /// Atomically accepts a job request using Firestore transaction.
+  /// Atomically accepts a job request using FIXORA FastAPI Backend with ACID transaction.
   /// Prevents race conditions and multiple technicians accepting the same request.
   static Future<Map<String, dynamic>> acceptJobRequest(
     String requestId,
@@ -1491,43 +1536,57 @@ class JobService {
       return {'success': false, 'message': 'No technician session active.'};
     }
 
-    // 1. Run atomic Firestore transaction
-    final res = await FixoraFirebaseService.acceptJobRequestAtomic(
-      requestId: requestId,
-      technicianId: technician.id,
-      technicianName: technician.fullName,
-    );
-
-    if (res['success'] == true) {
-      // Update local storage and cache to keep immediate UI responsive
-      final all = await getAllJobRequests();
-      final index = all.indexWhere((r) => r.id == requestId);
-      JobRequestModel? updatedJob;
-      if (index != -1) {
-        updatedJob = all[index].copyWith(
-          status: 'ACCEPTED',
-          acceptedBy: technician.id,
-          technicianLatitude: technician.latitude,
-          technicianLongitude: technician.longitude,
-        );
-        all[index] = updatedJob;
-        _inMemoryRequests = all;
-        final prefs = await SharedPreferences.getInstance();
-        await prefs.setString(
-          _jobRequestsKey,
-          jsonEncode(all.map((r) => r.toJson()).toList()),
-        );
-      }
-      return {
-        'success': true,
-        'message': res['message'] ?? 'Request accepted successfully!',
-        'job': updatedJob ?? (all.isNotEmpty ? all.first : null),
-      };
-    } else {
-      // If another technician accepted first, force refresh cache
+    // 1. Primary: Run atomic accept on FIXORA Independent FastAPI Backend
+    final backendRes = await FixoraApiClient.acceptJob(requestId);
+    if (backendRes['success'] == false &&
+        backendRes['message'] != null &&
+        backendRes['message'].toString().contains('already been accepted')) {
       await getAllJobRequests(forceRefresh: true);
-      return res;
+      return backendRes;
     }
+
+    // 2. Secondary: Firestore atomic transaction for local/sync fallback
+    try {
+      await FixoraFirebaseService.acceptJobRequestAtomic(
+        requestId: requestId,
+        technicianId: technician.id,
+        technicianName: technician.fullName,
+      );
+    } catch (e) {
+      debugPrint('[JobService] Firestore accept sync note: $e');
+    }
+
+    // 3. Update local storage and cache to keep immediate UI responsive
+    final all = await getAllJobRequests();
+    final index = all.indexWhere((r) => r.id == requestId);
+    JobRequestModel? updatedJob;
+    if (index != -1) {
+      updatedJob = all[index].copyWith(
+        status: 'ACCEPTED',
+        acceptedBy: technician.id,
+        technicianLatitude: technician.latitude,
+        technicianLongitude: technician.longitude,
+      );
+      all[index] = updatedJob;
+      _inMemoryRequests = all;
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        _jobRequestsKey,
+        jsonEncode(all.map((r) => r.toJson()).toList()),
+      );
+    } else if (backendRes['data'] != null) {
+      try {
+        updatedJob = JobRequestModel.fromJson(backendRes['data']);
+        all.insert(0, updatedJob);
+        _inMemoryRequests = all;
+      } catch (_) {}
+    }
+
+    return {
+      'success': true,
+      'message': backendRes['message'] ?? 'Request accepted successfully!',
+      'job': updatedJob ?? (all.isNotEmpty ? all.first : null),
+    };
   }
 
   static Future<List<NotificationModel>> getNotifications() async {
@@ -1569,6 +1628,22 @@ class JobService {
 
   static Future<Map<String, dynamic>> getDashboardOverviewStats(
       {bool forceRefresh = false}) async {
+    // 1. Primary: Retrieve real-time metrics from FIXORA Independent FastAPI Backend
+    try {
+      final metrics = await FixoraApiClient.fetchDashboardMetrics();
+      if (metrics != null) {
+        return {
+          'todayJobs': metrics['today_jobs_count'] ?? 0,
+          'pendingJobs': metrics['pending_available_count'] ?? 0,
+          'completedJobs': metrics['completed_jobs_count'] ?? 0,
+          'todayEarnings': (metrics['today_earnings'] as num?)?.toInt() ?? 0,
+        };
+      }
+    } catch (e) {
+      debugPrint('[JobService] Backend dashboard stats note: $e');
+    }
+
+    // 2. Secondary: Calculate from local cached state
     final completed = await getCompletedJobs(forceRefresh: forceRefresh);
     final requests = await getAllJobRequests(forceRefresh: forceRefresh);
 

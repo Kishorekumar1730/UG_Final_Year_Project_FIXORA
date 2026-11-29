@@ -26,6 +26,16 @@ from app.schemas.booking import (
     BookingStatusHistoryResponse,
     BookingCancelRequest,
 )
+from app.schemas.provider_fulfillment import (
+    ProviderAvailabilityUpdate,
+    ProviderServiceAreaUpdate,
+    ProviderStatusUpdateRequest,
+    ProviderJobDeclineRequest,
+    ProviderJobCompleteRequest,
+    ProviderAssignmentResponse,
+    ProviderJobItemResponse,
+    ProviderDashboardResponse,
+)
 
 __all__ = [
     "HealthResponse",
@@ -50,4 +60,12 @@ __all__ = [
     "BookingResponse",
     "BookingStatusHistoryResponse",
     "BookingCancelRequest",
+    "ProviderAvailabilityUpdate",
+    "ProviderServiceAreaUpdate",
+    "ProviderStatusUpdateRequest",
+    "ProviderJobDeclineRequest",
+    "ProviderJobCompleteRequest",
+    "ProviderAssignmentResponse",
+    "ProviderJobItemResponse",
+    "ProviderDashboardResponse",
 ]

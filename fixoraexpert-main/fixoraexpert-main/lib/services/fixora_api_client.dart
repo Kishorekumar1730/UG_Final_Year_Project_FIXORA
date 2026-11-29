@@ -161,4 +161,256 @@ class FixoraApiClient {
       return false;
     }
   }
+
+  // ===========================================================================
+  // MODULE 3: PROVIDER OPERATIONS & FULFILMENT API CLIENT
+  // ===========================================================================
+
+  /// Toggle technician online / offline availability in FIXORA database
+  static Future<bool> setAvailability(bool isOnline) async {
+    try {
+      final response = await put('/provider/availability', {'is_online': isOnline})
+          .timeout(const Duration(seconds: 6));
+      return response.statusCode == 200;
+    } catch (e) {
+      debugPrint('[FixoraApiClient] setAvailability note: $e');
+      return false;
+    }
+  }
+
+  /// Update operating locality and geofence radius on FIXORA backend
+  static Future<bool> updateServiceArea({
+    required String locality,
+    required int radiusKm,
+    double? latitude,
+    double? longitude,
+  }) async {
+    try {
+      final payload = {
+        'operating_city': locality,
+        'service_radius_km': radiusKm.toDouble(),
+        if (latitude != null) 'latitude': latitude,
+        if (longitude != null) 'longitude': longitude,
+      };
+      final response = await put('/provider/service-area', payload)
+          .timeout(const Duration(seconds: 6));
+      return response.statusCode == 200;
+    } catch (e) {
+      debugPrint('[FixoraApiClient] updateServiceArea note: $e');
+      return false;
+    }
+  }
+
+  /// Fetch real-time provider dashboard operational statistics
+  static Future<Map<String, dynamic>?> fetchDashboardMetrics() async {
+    try {
+      final response = await get('/provider/dashboard')
+          .timeout(const Duration(seconds: 6));
+      if (response.statusCode == 200) {
+        final body = jsonDecode(response.body);
+        if (body['success'] == true && body['data'] != null) {
+          return Map<String, dynamic>.from(body['data']);
+        }
+      }
+    } catch (e) {
+      debugPrint('[FixoraApiClient] fetchDashboardMetrics note: $e');
+    }
+    return null;
+  }
+
+  /// Stream incoming unassigned service requests eligible for technician acceptance
+  static Future<List<Map<String, dynamic>>> fetchAvailableRequests({int limit = 50}) async {
+    try {
+      final response = await get('/provider/bookings/requests?limit=$limit')
+          .timeout(const Duration(seconds: 8));
+      if (response.statusCode == 200) {
+        final body = jsonDecode(response.body);
+        if (body['success'] == true && body['data'] is List) {
+          return List<Map<String, dynamic>>.from(body['data']);
+        }
+      }
+    } catch (e) {
+      debugPrint('[FixoraApiClient] fetchAvailableRequests note: $e');
+    }
+    return [];
+  }
+
+  /// Fetch in-flight bookings assigned to this technician
+  static Future<List<Map<String, dynamic>>> fetchActiveBookings() async {
+    try {
+      final response = await get('/provider/bookings/active')
+          .timeout(const Duration(seconds: 8));
+      if (response.statusCode == 200) {
+        final body = jsonDecode(response.body);
+        if (body['success'] == true && body['data'] is List) {
+          return List<Map<String, dynamic>>.from(body['data']);
+        }
+      }
+    } catch (e) {
+      debugPrint('[FixoraApiClient] fetchActiveBookings note: $e');
+    }
+    return [];
+  }
+
+  /// Fetch historical completed jobs for this technician
+  static Future<List<Map<String, dynamic>>> fetchBookingHistory() async {
+    try {
+      final response = await get('/provider/bookings/history')
+          .timeout(const Duration(seconds: 8));
+      if (response.statusCode == 200) {
+        final body = jsonDecode(response.body);
+        if (body['success'] == true && body['data'] is List) {
+          return List<Map<String, dynamic>>.from(body['data']);
+        }
+      }
+    } catch (e) {
+      debugPrint('[FixoraApiClient] fetchBookingHistory note: $e');
+    }
+    return [];
+  }
+
+  /// Retrieve full details for a specific booking
+  static Future<Map<String, dynamic>?> fetchBookingDetail(String identifier) async {
+    try {
+      final response = await get('/provider/bookings/$identifier')
+          .timeout(const Duration(seconds: 8));
+      if (response.statusCode == 200) {
+        final body = jsonDecode(response.body);
+        if (body['success'] == true && body['data'] != null) {
+          return Map<String, dynamic>.from(body['data']);
+        }
+      }
+    } catch (e) {
+      debugPrint('[FixoraApiClient] fetchBookingDetail note: $e');
+    }
+    return null;
+  }
+
+  /// Atomically accept a service job on the FIXORA backend
+  static Future<Map<String, dynamic>> acceptJob(String identifier) async {
+    try {
+      final response = await post('/provider/bookings/$identifier/accept', {})
+          .timeout(const Duration(seconds: 8));
+      final body = jsonDecode(response.body);
+      if (response.statusCode == 200 && body['success'] == true) {
+        return {
+          'success': true,
+          'message': body['message'] ?? 'Job accepted successfully!',
+          'data': body['data'],
+        };
+      } else if (response.statusCode == 409) {
+        return {
+          'success': false,
+          'message': body['detail'] ?? 'This booking has already been accepted by another provider.',
+        };
+      } else {
+        return {
+          'success': false,
+          'message': body['detail'] ?? body['message'] ?? 'Could not accept job.',
+        };
+      }
+    } catch (e) {
+      debugPrint('[FixoraApiClient] acceptJob note: $e');
+      return {
+        'success': false,
+        'message': 'Network error: Unable to reach FIXORA backend server.',
+      };
+    }
+  }
+
+  /// Decline an incoming service request with reason logging
+  static Future<Map<String, dynamic>> declineJob(String identifier, {String? reason}) async {
+    try {
+      final response = await post(
+        '/provider/bookings/$identifier/decline',
+        {'reason': reason ?? 'Declined by provider'},
+      ).timeout(const Duration(seconds: 8));
+      final body = jsonDecode(response.body);
+      if (response.statusCode == 200) {
+        return {'success': true, 'message': 'Job declined.'};
+      } else {
+        return {
+          'success': false,
+          'message': body['detail'] ?? 'Could not decline job.',
+        };
+      }
+    } catch (e) {
+      debugPrint('[FixoraApiClient] declineJob note: $e');
+      return {'success': false, 'message': 'Network error: Unable to decline job.'};
+    }
+  }
+
+  /// Advance booking lifecycle status sequentially
+  static Future<Map<String, dynamic>> updateJobStatus(
+    String identifier,
+    String newStatus, {
+    String? notes,
+    double? latitude,
+    double? longitude,
+  }) async {
+    try {
+      final payload = {
+        'status': newStatus.toLowerCase(),
+        if (notes != null) 'notes': notes,
+        if (latitude != null) 'current_latitude': latitude,
+        if (longitude != null) 'current_longitude': longitude,
+      };
+      final response = await put('/provider/bookings/$identifier/status', payload)
+          .timeout(const Duration(seconds: 8));
+      final body = jsonDecode(response.body);
+      if (response.statusCode == 200 && body['success'] == true) {
+        return {
+          'success': true,
+          'message': body['message'] ?? 'Status updated successfully.',
+          'data': body['data'],
+        };
+      } else {
+        return {
+          'success': false,
+          'message': body['detail'] ?? body['message'] ?? 'Failed to update job status.',
+        };
+      }
+    } catch (e) {
+      debugPrint('[FixoraApiClient] updateJobStatus note: $e');
+      return {
+        'success': false,
+        'message': 'Network error updating job status.',
+      };
+    }
+  }
+
+  /// Finalize service delivery and complete job
+  static Future<Map<String, dynamic>> completeJob(
+    String identifier, {
+    double? finalPrice,
+    String? notes,
+  }) async {
+    try {
+      final payload = {
+        if (finalPrice != null) 'final_price': finalPrice,
+        if (notes != null) 'completion_notes': notes,
+      };
+      final response = await post('/provider/bookings/$identifier/complete', payload)
+          .timeout(const Duration(seconds: 8));
+      final body = jsonDecode(response.body);
+      if (response.statusCode == 200 && body['success'] == true) {
+        return {
+          'success': true,
+          'message': body['message'] ?? 'Job completed and billed!',
+          'data': body['data'],
+        };
+      } else {
+        return {
+          'success': false,
+          'message': body['detail'] ?? body['message'] ?? 'Failed to complete job.',
+        };
+      }
+    } catch (e) {
+      debugPrint('[FixoraApiClient] completeJob note: $e');
+      return {
+        'success': false,
+        'message': 'Network error completing job.',
+      };
+    }
+  }
 }
