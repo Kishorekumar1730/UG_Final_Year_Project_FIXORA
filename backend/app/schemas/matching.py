@@ -1,18 +1,33 @@
-from typing import Optional, List, Dict, Any
-from datetime import datetime
+from typing import Optional, List, Any
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class MatchingRequestCreate(BaseModel):
     """Payload schema for triggering AI/ML provider matching."""
-    booking_id: Optional[int] = Field(default=None, description="Target booking identifier to find matches for")
-    booking_reference: Optional[str] = Field(default=None, description="Booking reference code (e.g. FXR-BK-...)")
-    service_item_id: Optional[int] = Field(default=None, description="Service item requested if booking not yet finalized")
-    service_slug: Optional[str] = Field(default=None, description="Service slug requested if booking not yet finalized")
-    customer_latitude: Optional[float] = Field(default=None, ge=-90.0, le=90.0, description="Override service latitude")
-    customer_longitude: Optional[float] = Field(default=None, ge=-180.0, le=180.0, description="Override service longitude")
-    max_distance_km: Optional[float] = Field(default=25.0, gt=0, le=100.0, description="Maximum geofence search radius in km")
-    limit: Optional[int] = Field(default=5, ge=1, le=20, description="Maximum number of ranked providers to return")
+    booking_id: Optional[int] = Field(
+        default=None, description="Target booking identifier to find matches for"
+    )
+    booking_reference: Optional[str] = Field(
+        default=None, description="Booking reference code (e.g. FXR-BK-...)"
+    )
+    service_item_id: Optional[int] = Field(
+        default=None, description="Service item requested if booking not yet finalized"
+    )
+    service_slug: Optional[str] = Field(
+        default=None, description="Service slug requested if booking not yet finalized"
+    )
+    customer_latitude: Optional[float] = Field(
+        default=None, ge=-90.0, le=90.0, description="Override service latitude"
+    )
+    customer_longitude: Optional[float] = Field(
+        default=None, ge=-180.0, le=180.0, description="Override service longitude"
+    )
+    max_distance_km: Optional[float] = Field(
+        default=25.0, gt=0, le=100.0, description="Maximum geofence search radius in km"
+    )
+    limit: Optional[int] = Field(
+        default=5, ge=1, le=20, description="Maximum number of ranked providers to return"
+    )
 
     @model_validator(mode="before")
     @classmethod
@@ -87,6 +102,16 @@ class MatchingResponse(BaseModel):
 class DispatchMatchRequest(BaseModel):
     """Payload to dispatch a specific matched provider to a booking."""
     provider_profile_id: int = Field(..., description="Target provider profile to assign and dispatch")
+
+    @model_validator(mode="before")
+    @classmethod
+    def alias_provider_id(cls, data: Any) -> Any:
+        if isinstance(data, dict):
+            d = dict(data)
+            if (d.get("provider_profile_id") is None) and ("provider_id" in d):
+                d["provider_profile_id"] = d["provider_id"]
+            return d
+        return data
 
 
 class DispatchMatchResponse(BaseModel):

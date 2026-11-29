@@ -115,6 +115,32 @@ def read_current_user_profile(
     )
 
 
+@router.put(
+    "/me",
+    response_model=StandardResponse[UserResponse],
+    summary="Update current authenticated user details",
+    description="Updates user profile based on active role (customer or provider).",
+)
+def update_current_user_profile(
+    payload: CustomerProfileUpdateRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if current_user.role == "provider":
+        prov_payload = ProviderProfileUpdateRequest(
+            full_name=payload.full_name,
+            phone_number=payload.phone_number,
+        )
+        updated_user = update_provider_profile(db, current_user, prov_payload)
+    else:
+        updated_user = update_customer_profile(db, current_user, payload)
+    return StandardResponse(
+        success=True,
+        message="Current user profile updated successfully.",
+        data=UserResponse.model_validate(updated_user),
+    )
+
+
 @router.get(
     "/{user_id}",
     response_model=StandardResponse[UserResponse],

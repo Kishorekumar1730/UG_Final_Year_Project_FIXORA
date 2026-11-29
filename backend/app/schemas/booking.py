@@ -8,17 +8,50 @@ from app.schemas.service import ServiceItemResponse
 
 class BookingCreateRequest(BaseModel):
     """Payload schema for customer booking initiation."""
-    service_item_id: Optional[int] = Field(default=None, description="Primary ID of the requested service item")
-    service_slug: Optional[str] = Field(default=None, description="Slug identifier of the requested service item")
-    booking_type: Optional[str] = Field(default="instant", description="Type: instant or scheduled")
-    scheduled_time: Optional[datetime] = Field(default=None, description="Target appointment timestamp for scheduled bookings")
-    pickup_address: str = Field(..., min_length=3, description="Location where service is required")
-    service_latitude: float = Field(..., ge=-90.0, le=90.0, description="GPS latitude of service delivery location")
-    service_longitude: float = Field(..., ge=-180.0, le=180.0, description="GPS longitude of service delivery location")
-    problem_description: Optional[str] = Field(default=None, description="Customer text describing the fault/problem")
-    voice_note_url: Optional[str] = Field(default=None, max_length=500, description="Storage URI of recorded voice note")
-    problem_photo_url: Optional[str] = Field(default=None, max_length=500, description="Storage URI of uploaded fault photograph")
-    estimated_price: Optional[Decimal] = Field(default=None, description="Estimated price calculated on client")
+    service_item_id: Optional[int] = Field(
+        default=None, description="Primary ID of the requested service item"
+    )
+    service_slug: Optional[str] = Field(
+        default=None, description="Slug identifier of the requested service item"
+    )
+    booking_type: Optional[str] = Field(
+        default="instant", description="Type: instant or scheduled"
+    )
+    scheduled_time: Optional[datetime] = Field(
+        default=None,
+        description="Target appointment timestamp for scheduled bookings",
+    )
+    pickup_address: str = Field(
+        ..., min_length=3, description="Location where service is required"
+    )
+    service_latitude: float = Field(
+        ...,
+        ge=-90.0,
+        le=90.0,
+        description="GPS latitude of service delivery location",
+    )
+    service_longitude: float = Field(
+        ...,
+        ge=-180.0,
+        le=180.0,
+        description="GPS longitude of service delivery location",
+    )
+    problem_description: Optional[str] = Field(
+        default=None, description="Customer text describing the fault/problem"
+    )
+    voice_note_url: Optional[str] = Field(
+        default=None,
+        max_length=500,
+        description="Storage URI of recorded voice note",
+    )
+    problem_photo_url: Optional[str] = Field(
+        default=None,
+        max_length=500,
+        description="Storage URI of uploaded fault photograph",
+    )
+    estimated_price: Optional[Decimal] = Field(
+        default=None, description="Estimated price calculated on client"
+    )
 
     @model_validator(mode="before")
     @classmethod
@@ -31,6 +64,8 @@ class BookingCreateRequest(BaseModel):
                 d["service_longitude"] = d["longitude"]
             if (d.get("service_item_id") is None) and ("service_id" in d):
                 d["service_item_id"] = d["service_id"]
+            if (d.get("pickup_address") is None) and ("address" in d):
+                d["pickup_address"] = d["address"]
             return d
         return data
 
@@ -68,6 +103,8 @@ class BookingResponse(BaseModel):
     created_at: datetime
     updated_at: Optional[datetime] = None
     service_item: Optional[ServiceItemResponse] = None
+    service_name: Optional[str] = None
+    category_name: Optional[str] = None
     customer_name: Optional[str] = None
     customer_phone: Optional[str] = None
     status_history: List[BookingStatusHistoryResponse] = []
@@ -80,15 +117,48 @@ class BookingResponse(BaseModel):
         if isinstance(data, dict):
             d = dict(data)
             customer = d.get("customer")
-            if isinstance(customer, dict):
-                if not d.get("customer_name"):
-                    d["customer_name"] = customer.get("full_name")
-                if not d.get("customer_phone"):
-                    d["customer_phone"] = customer.get("phone_number")
+            if customer:
+                if isinstance(customer, dict):
+                    if not d.get("customer_name"):
+                        d["customer_name"] = customer.get("full_name")
+                    if not d.get("customer_phone"):
+                        d["customer_phone"] = customer.get("phone_number")
+                elif hasattr(customer, "full_name"):
+                    if not d.get("customer_name"):
+                        d["customer_name"] = getattr(customer, "full_name", None)
+                    if not d.get("customer_phone"):
+                        d["customer_phone"] = getattr(customer, "phone_number", None)
+            service_item = d.get("service_item")
+            if service_item:
+                if isinstance(service_item, dict):
+                    if not d.get("service_name"):
+                        d["service_name"] = service_item.get("name")
+                    if not d.get("category_name"):
+                        category = service_item.get("category")
+                        if isinstance(category, dict):
+                            d["category_name"] = category.get("name")
+                elif hasattr(service_item, "name"):
+                    if not d.get("service_name"):
+                        d["service_name"] = getattr(service_item, "name", None)
+                    cat_obj = getattr(service_item, "category", None)
+                    if not d.get("category_name") and cat_obj is not None:
+                        d["category_name"] = getattr(cat_obj, "name", None)
             return d
         return data
 
 
 class BookingCancelRequest(BaseModel):
     """Payload schema for customer-initiated booking cancellation."""
-    reason: Optional[str] = Field(default="Cancelled by customer", max_length=255)
+    reason: Optional[str] = Field(
+        default="Cancelled by customer", max_length=255
+    )
+
+    @model_validator(mode="before")
+    @classmethod
+    def alias_cancellation_reason(cls, data: Any) -> Any:
+        if isinstance(data, dict):
+            d = dict(data)
+            if (d.get("reason") is None) and ("cancellation_reason" in d):
+                d["reason"] = d["cancellation_reason"]
+            return d
+        return data
