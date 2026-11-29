@@ -189,9 +189,9 @@ class _AuthSelectionScreenState extends State<AuthSelectionScreen> with SingleTi
 
                     // Customer Card
                     _buildAnimatedItem(
-                      index: 2, totalItems: 8,
+                      index: 2, totalItems: 6,
                       child: Padding(
-                        padding: const EdgeInsets.only(bottom: 12),
+                        padding: const EdgeInsets.only(bottom: 14),
                         child: _buildSelectionCard(
                           title: 'Customer',
                           subtitle: 'Book services quickly & easily',
@@ -203,9 +203,9 @@ class _AuthSelectionScreenState extends State<AuthSelectionScreen> with SingleTi
                     
                     // Technician Card
                     _buildAnimatedItem(
-                      index: 3, totalItems: 8,
+                      index: 3, totalItems: 6,
                       child: Padding(
-                        padding: const EdgeInsets.only(bottom: 12),
+                        padding: const EdgeInsets.only(bottom: 24),
                         child: _buildSelectionCard(
                           title: 'Technician',
                           subtitle: 'Get jobs & grow your business',
@@ -215,23 +215,9 @@ class _AuthSelectionScreenState extends State<AuthSelectionScreen> with SingleTi
                       ),
                     ),
                     
-                    // Shopkeeper Card
-                    _buildAnimatedItem(
-                      index: 4, totalItems: 7,
-                      child: Padding(
-                        padding: const EdgeInsets.only(bottom: 24),
-                        child: _buildSelectionCard(
-                          title: 'Shopkeeper',
-                          subtitle: 'Manage your shop & services',
-                          icon: Icons.storefront_outlined,
-                          role: UserRole.shopKeeper,
-                        ),
-                      ),
-                    ),
-                    
                     // Divider "New here?"
                     _buildAnimatedItem(
-                      index: 5, totalItems: 7,
+                      index: 4, totalItems: 6,
                       child: Padding(
                         padding: const EdgeInsets.only(bottom: 16),
                         child: Row(
@@ -252,7 +238,7 @@ class _AuthSelectionScreenState extends State<AuthSelectionScreen> with SingleTi
                     
                     // Action Buttons (Sign In & Sign Up)
                     _buildAnimatedItem(
-                      index: 6, totalItems: 7,
+                      index: 5, totalItems: 6,
                       child: Row(
                         children: [
                           Expanded(

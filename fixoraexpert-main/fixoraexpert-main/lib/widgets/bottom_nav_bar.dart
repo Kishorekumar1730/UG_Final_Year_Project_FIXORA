@@ -45,7 +45,6 @@ class _BottomNavBarState extends State<BottomNavBar>
       'route': '/requests'
     },
     {'name': 'Jobs', 'icon': Icons.work_rounded, 'route': '/jobs'},
-    {'name': 'Shop', 'icon': Icons.storefront_rounded, 'route': '/shop'},
     {'name': 'Profile', 'icon': Icons.person_rounded, 'route': '/profile'},
   ];
 

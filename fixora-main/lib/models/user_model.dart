@@ -33,9 +33,6 @@ class UserModel {
       case 'provider':
       case 'technician':
         return UserRole.provider;
-      case 'shopkeeper':
-      case 'shop_keeper':
-        return UserRole.shopKeeper;
       default:
         return UserRole.none;
     }
@@ -47,8 +44,6 @@ class UserModel {
         return 'customer';
       case UserRole.provider:
         return 'provider';
-      case UserRole.shopKeeper:
-        return 'shopKeeper';
       default:
         return 'none';
     }

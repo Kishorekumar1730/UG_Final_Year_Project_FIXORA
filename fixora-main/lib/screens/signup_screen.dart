@@ -33,7 +33,6 @@ class _SignupScreenState extends State<SignupScreen> {
 
   Color get _themeColor {
     if (_selectedRole == UserRole.customer) return const Color(0xFFFF5A00); // Orange
-    if (_selectedRole == UserRole.shopKeeper) return const Color(0xFFC0C0C0); // Silver
     return const Color(0xFFFFD700); // Gold
   }
 
@@ -111,7 +110,6 @@ class _SignupScreenState extends State<SignupScreen> {
         children: [
           _buildRoleOption('Customer', UserRole.customer),
           _buildRoleOption('Technician', UserRole.provider), 
-          _buildRoleOption('Shopkeeper', UserRole.shopKeeper),
         ],
       ),
     );
@@ -121,9 +119,7 @@ class _SignupScreenState extends State<SignupScreen> {
     final isSelected = _selectedRole == role;
     final Color optionColor = role == UserRole.customer 
         ? const Color(0xFFFF5A00) 
-        : role == UserRole.shopKeeper 
-            ? const Color(0xFFC0C0C0) 
-            : const Color(0xFFFFD700);
+        : const Color(0xFFFFD700);
 
     return Expanded(
       child: GestureDetector(

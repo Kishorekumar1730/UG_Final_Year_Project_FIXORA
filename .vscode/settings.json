@@ -1,23 +1,21 @@
 {
   "java.server.launchMode": "LightWeight",
   "java.import.gradle.enabled": false,
-  "java.gradle.buildServer.enabled": "off",
-  "java.gradle.buildServer.openBuildOutput": "neverOpen",
+  "java.import.gradle.wrapper.enabled": false,
   "java.import.maven.enabled": false,
   "java.autobuild.enabled": false,
   "java.configuration.updateBuildConfiguration": "disabled",
   "java.project.importOnFirstTimeStartup": "disabled",
+  "java.project.importHint": false,
+  "java.import.projectSelection": "manual",
+  "java.gradle.buildServer.enabled": "off",
+  "java.gradle.buildServer.openBuildOutput": "neverOpen",
+  "java.showBuildStatusOnStart.enabled": "off",
   "gradle.autoDetect": "off",
   "gradle.nestedProjects": false,
+  "gradle.debug": false,
   "java.import.exclusions": [
-    "**/node_modules/**",
-    "**/.metadata/**",
-    "**/backend/**",
-    "**/ml/**",
-    "**/.pytest_cache/**",
-    "**/build/**",
-    "**/fixora-main/**",
-    "**/fixoraexpert-main/**"
+    "**"
   ],
   "files.exclude": {
     "**/.git": true,

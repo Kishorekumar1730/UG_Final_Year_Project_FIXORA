@@ -12,8 +12,6 @@ import 'provider_registration_screen.dart';
 import 'business_details_screen.dart';
 import 'edit_profile_screen.dart';
 import 'live_location_screen.dart';
-import 'marketplace_screen.dart';
-import 'my_orders_screen.dart';
 
 class ProviderHome extends StatefulWidget {
   const ProviderHome({super.key});
@@ -35,7 +33,6 @@ class _ProviderHomeState extends State<ProviderHome> {
     final List<Widget> tabs = [
       _buildJobsBoardTab(context, appState, isOnline),
       _buildMyTasksTab(context, appState),
-      const MarketplaceScreen(),
       _buildEarningsTab(context, appState),
       _buildProfileTab(context, appState),
     ];
@@ -66,33 +63,12 @@ class _ProviderHomeState extends State<ProviderHome> {
             boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.4), blurRadius: 20)],
           ),
           child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
             children: [
               _buildNavItem(0, Icons.dashboard_customize_outlined, Icons.dashboard_customize, 'Jobs'),
               _buildNavItem(1, Icons.assignment_turned_in_outlined, Icons.assignment_turned_in, 'Tasks'),
-              
-              // Center Marketplace Button
-              GestureDetector(
-                onTap: () => setState(() => _currentIndex = 2),
-                child: Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: const LinearGradient(
-                      colors: [Color(0xFFE5C07B), Color(0xFFC5A059)],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
-                    boxShadow: [
-                      BoxShadow(color: AppColors.goldSilkS.withValues(alpha: 0.4), blurRadius: 10, spreadRadius: 2),
-                    ],
-                  ),
-                  child: const Icon(Icons.storefront, color: Colors.black, size: 28),
-                ),
-              ),
-
-              _buildNavItem(3, Icons.account_balance_wallet_outlined, Icons.account_balance_wallet, 'Earnings'),
-              _buildNavItem(4, Icons.badge_outlined, Icons.badge, 'Profile'),
+              _buildNavItem(2, Icons.account_balance_wallet_outlined, Icons.account_balance_wallet, 'Earnings'),
+              _buildNavItem(3, Icons.badge_outlined, Icons.badge, 'Profile'),
             ],
           ),
         ),
@@ -1693,19 +1669,6 @@ class _ProviderHomeState extends State<ProviderHome> {
                 Navigator.of(context).push(
                   MaterialPageRoute(
                     builder: (context) => const EditProfileScreen(),
-                  ),
-                );
-              },
-            ),
-            _buildProfileMenuItem(
-              context,
-              Icons.inventory_2_rounded,
-              'My Orders',
-              'View your marketplace purchases and collection codes',
-              onTap: () {
-                Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (context) => const MyOrdersScreen(),
                   ),
                 );
               },

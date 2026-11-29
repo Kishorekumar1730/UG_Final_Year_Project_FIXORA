@@ -73,6 +73,100 @@ class AboutScreen extends StatelessWidget {
             ),
             const SizedBox(height: 40),
             
+            // Academic Project Information
+            Container(
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                color: const Color(0xFF151515),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: const Color(0xFFFF5A00).withValues(alpha: 0.25)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const Icon(Icons.school_rounded, color: Color(0xFFFF5A00), size: 20),
+                      const SizedBox(width: 8),
+                      Text(
+                        'ACADEMIC FINAL YEAR PROJECT',
+                        style: GoogleFonts.outfit(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 1.2,
+                          color: const Color(0xFFFF5A00),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    'Mahendra Institute of Technology (Autonomous)',
+                    style: GoogleFonts.outfit(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      color: Colors.white,
+                    ),
+                  ),
+                  Text(
+                    'Department of Computer Science and Engineering',
+                    style: GoogleFonts.outfit(
+                      fontSize: 13,
+                      color: Colors.white70,
+                    ),
+                  ),
+                  const Divider(color: Colors.white12, height: 24),
+                  Text(
+                    'Project Title:',
+                    style: GoogleFonts.outfit(
+                      fontSize: 11,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.white38,
+                      letterSpacing: 1,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    'An AI-Powered Intelligent On-Demand Vehicle Mechanic and Home Services Platform',
+                    style: GoogleFonts.outfit(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w500,
+                      color: const Color(0xFF00E5FF),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    'Project Team Members:',
+                    style: GoogleFonts.outfit(
+                      fontSize: 11,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.white38,
+                      letterSpacing: 1,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    '• Imran S S\n• Kabilan S T\n• Kathiravan E\n• Kishorekumar V',
+                    style: GoogleFonts.outfit(
+                      fontSize: 13,
+                      color: Colors.white70,
+                      height: 1.5,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    'Project Guide: Dr. J. Stanly Jayaprakash',
+                    style: GoogleFonts.outfit(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: const Color(0xFFFFD700),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 24),
+
             // Description
             Container(
               padding: const EdgeInsets.all(20),
@@ -94,12 +188,10 @@ class AboutScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 12),
                   Text(
-                    'Fixora is your ultimate on-demand platform for all home and vehicle services. '
-                    'Whether you need a quick repair, a deep clean, or an emergency fix, we connect you '
-                    'with top-rated, verified professionals in your area instantly.\n\n'
-                    'Our mission is to bring reliability, speed, and premium quality directly to your doorstep. '
-                    'Experience the future of services with seamless tracking, secure payments, and a guarantee '
-                    'of excellence on every job.',
+                    'Fixora is an AI-powered intelligent on-demand platform for vehicle mechanics and home services. '
+                    'Whether you need a roadside vehicle breakdown assist, a deep clean, or an emergency appliance repair, '
+                    'we match and dispatch top-rated verified service providers in your vicinity in real time.\n\n'
+                    'Built with high-precision geographical spatial matching, machine learning dispatch ranking, and end-to-end telemetry.',
                     style: GoogleFonts.outfit(
                       fontSize: 14,
                       fontWeight: FontWeight.w300,
@@ -113,13 +205,12 @@ class AboutScreen extends StatelessWidget {
             const SizedBox(height: 24),
             
             // Social Links / Contact
-            _buildLinkItem(Icons.public_rounded, 'Visit our website', 'www.fixora.com'),
-            _buildLinkItem(Icons.email_rounded, 'Contact Support', 'support@fixora.com'),
-            _buildLinkItem(Icons.description_rounded, 'Terms of Service', 'Read our policies'),
+            _buildLinkItem(Icons.public_rounded, 'Platform', 'FIXORA Academic System'),
+            _buildLinkItem(Icons.verified_user_rounded, 'Review 4 Demonstration', 'Phase-I Modules 1–4 Validated'),
             
             const SizedBox(height: 40),
             Text(
-              '© 2026 Fixora Inc. All rights reserved.',
+              '© 2026 FIXORA • Mahendra Institute of Technology',
               style: GoogleFonts.outfit(
                 fontSize: 12,
                 color: Colors.white30,

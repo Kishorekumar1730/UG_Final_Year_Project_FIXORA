@@ -7,7 +7,6 @@ import '../services/auth_service.dart';
 import '../utils/translations.dart';
 import 'customer/customer_home.dart';
 import 'provider/provider_home.dart';
-import 'shopkeeper/shopkeeper_home.dart';
 import 'forgot_password_screen.dart';
 import 'signup_screen.dart';
 import '../widgets/neumorphic_button.dart';
@@ -83,8 +82,6 @@ class _LoginScreenState extends State<LoginScreen> {
       Widget destination;
       if (userModel.role == UserRole.customer) {
         destination = const CustomerHome();
-      } else if (userModel.role == UserRole.shopKeeper) {
-        destination = const ShopkeeperHome();
       } else {
         destination = const ProviderHome();
       }
@@ -108,18 +105,13 @@ class _LoginScreenState extends State<LoginScreen> {
     // Listen to AppState to trigger automatic rebuilds on language change
     Provider.of<AppState>(context);
     final isCustomer = widget.role == UserRole.customer;
-    final isShopKeeper = widget.role == UserRole.shopKeeper;
     final roleName = isCustomer
         ? Translations.getText(context, 'customer_tag')
-        : isShopKeeper
-            ? Translations.getText(context, 'shop_keeper_tag')
-            : Translations.getText(context, 'provider_tag');
+        : Translations.getText(context, 'provider_tag');
 
     final Color themeColor = isCustomer 
         ? const Color(0xFFFF5A00) // Orange (Normal)
-        : isShopKeeper
-            ? const Color(0xFFC0C0C0) // Silver
-            : const Color(0xFFFFD700); // Gold
+        : const Color(0xFFFFD700); // Gold
 
     final roleColor = themeColor;
 

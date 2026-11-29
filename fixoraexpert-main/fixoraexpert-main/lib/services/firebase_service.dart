@@ -7,7 +7,6 @@ import '../models/technician_model.dart';
 import '../models/job_request_model.dart';
 import '../models/completed_job_model.dart';
 import '../models/notification_model.dart';
-import 'shop_service.dart';
 
 /// Centralized Firebase Service for FIXORA EXPERT
 /// Handles Cloud Firestore real-time sync, Authentication, and backend data operations
@@ -555,28 +554,6 @@ class FixoraFirebaseService {
         final batch = firestore.batch();
         for (final job in initialCompletedJobs) {
           batch.set(_completedJobsRef.doc(job.id), job.toJson());
-        }
-        await batch.commit();
-      }
-
-      // Check products
-      final prodSnap = await firestore.collection('products').limit(1).get();
-      if (prodSnap.docs.isEmpty) {
-        final batch = firestore.batch();
-        for (final prod in ShopService.initialProducts) {
-          batch.set(
-              firestore.collection('products').doc(prod.id), prod.toMap());
-        }
-        await batch.commit();
-      }
-
-      // Check shopkeepers
-      final shopSnap = await firestore.collection('shopkeepers').limit(1).get();
-      if (shopSnap.docs.isEmpty) {
-        final batch = firestore.batch();
-        for (final shop in ShopService.initialShopkeepers) {
-          batch.set(
-              firestore.collection('shopkeepers').doc(shop.id), shop.toMap());
         }
         await batch.commit();
       }

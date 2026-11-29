@@ -57,6 +57,19 @@ class Settings(BaseSettings):
         "http://10.0.2.2:8000",
     ]
 
+    @field_validator("DEBUG", mode="before")
+    @classmethod
+    def parse_debug(cls, v: Union[bool, str]) -> bool:
+        if isinstance(v, bool):
+            return v
+        if isinstance(v, str):
+            val = v.strip().lower()
+            if val in ("true", "1", "yes", "t", "on"):
+                return True
+            if val in ("false", "0", "no", "f", "off", "warn", "warning", "info", "error", "critical"):
+                return False
+        return True
+
     @field_validator("BACKEND_CORS_ORIGINS", mode="before")
     @classmethod
     def assemble_cors_origins(cls, v: Union[str, List[str]]) -> List[str]:

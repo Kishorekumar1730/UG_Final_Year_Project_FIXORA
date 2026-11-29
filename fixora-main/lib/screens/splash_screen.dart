@@ -11,7 +11,6 @@ import '../providers/app_state.dart';
 import '../models/user_model.dart';
 import 'customer/customer_home.dart';
 import 'provider/provider_home.dart';
-import 'shopkeeper/shopkeeper_home.dart';
 
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
@@ -88,9 +87,6 @@ class _SplashScreenState extends State<SplashScreen> {
               break;
             case UserRole.provider:
               nextScreen = const ProviderHome();
-              break;
-            case UserRole.shopKeeper:
-              nextScreen = const ShopkeeperHome();
               break;
             default:
               nextScreen = const LanguageSelectionScreen();

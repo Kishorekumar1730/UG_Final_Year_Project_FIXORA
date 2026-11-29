@@ -6,7 +6,6 @@ import '../../screens/auth/register_screen.dart';
 import '../../screens/auth/forgot_password_screen.dart';
 import '../../screens/auth/verification_pending_screen.dart';
 import '../../screens/home/expert_home_screen.dart';
-import '../../screens/home/customer_home_screen.dart';
 import '../../screens/service_requests/service_requests_screen.dart';
 import '../../screens/service_requests/request_details_screen.dart';
 import '../../screens/service_requests/job_navigation_screen.dart';
@@ -37,11 +36,9 @@ class AppRoutes {
         '/forgot_password': (context) => const ForgotPasswordScreen(),
         '/verification_pending': (context) => const VerificationPendingScreen(),
         '/home': (context) => const MainShellScreen(initialTab: 0),
-        '/customer_home': (context) => const CustomerHomeScreen(),
         '/requests': (context) => const MainShellScreen(initialTab: 1),
         '/jobs': (context) => const MainShellScreen(initialTab: 2),
-        '/shop': (context) => const MainShellScreen(initialTab: 3),
-        '/profile': (context) => const MainShellScreen(initialTab: 4),
+        '/profile': (context) => const MainShellScreen(initialTab: 3),
         '/earnings': (context) => const EarningsScreen(showBottomNav: false),
         '/service_area': (context) => const ServiceAreaScreen(),
         '/map': (context) => const ServiceRequestsMapScreen(),

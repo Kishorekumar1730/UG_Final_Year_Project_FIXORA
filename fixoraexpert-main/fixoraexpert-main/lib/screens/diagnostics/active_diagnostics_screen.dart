@@ -3,10 +3,8 @@ import '../../core/constants/colors.dart';
 import '../../widgets/fixora_logo.dart';
 import '../../models/job_request_model.dart';
 import '../../models/technician_model.dart';
-import '../../models/shop_model.dart';
 import '../../services/job_service.dart';
 import '../../services/technician_service.dart';
-import '../../services/shop_service.dart';
 import '../../widgets/diagnostics/diagnostic_progress_tracker.dart';
 import '../../widgets/diagnostics/diagnostic_map_card.dart';
 import '../../widgets/diagnostics/diagnostic_action_buttons.dart';
@@ -26,7 +24,6 @@ class ActiveDiagnosticsScreen extends StatefulWidget {
 class _ActiveDiagnosticsScreenState extends State<ActiveDiagnosticsScreen> {
   late JobRequestModel _request;
   TechnicianModel? _technician;
-  List<ProductRequestModel> _jobSpares = [];
   bool _isLoading = false;
 
   @override
@@ -40,25 +37,6 @@ class _ActiveDiagnosticsScreenState extends State<ActiveDiagnosticsScreen> {
     final tech = await TechnicianService.getCurrentSession();
     if (!mounted) return;
     setState(() => _technician = tech);
-    _loadJobSpares(tech);
-  }
-
-  Future<void> _loadJobSpares(TechnicianModel? tech) async {
-    try {
-      final requests =
-          await ShopService.getTechnicianRequests(tech?.id ?? 'FXR-1026');
-      final spares = requests
-          .where((r) =>
-              r.jobId == _request.id ||
-              r.jobId == 'REQ-0231' ||
-              r.id == 'REQ-SP-101')
-          .toList();
-      if (mounted) {
-        setState(() => _jobSpares = spares);
-      }
-    } catch (e) {
-      debugPrint('[ActiveDiagnostics] Load spares note: $e');
-    }
   }
 
   // Handle START Button Tap
@@ -232,10 +210,6 @@ class _ActiveDiagnosticsScreenState extends State<ActiveDiagnosticsScreen> {
                         ? _request.estimatedPrice
                         : '₹600 - ₹900',
                   ),
-                  const SizedBox(height: 12),
-
-                  // Job Spare Parts (Handover OTP & Pickup Status)
-                  _buildSparesCard(colors),
                   const SizedBox(height: 10),
                 ],
               ),
@@ -256,158 +230,4 @@ class _ActiveDiagnosticsScreenState extends State<ActiveDiagnosticsScreen> {
     );
   }
 
-  Widget _buildSparesCard(AppThemeColors colors) {
-    final spare = _jobSpares.isNotEmpty ? _jobSpares.first : null;
-    final isCollected = spare != null &&
-        (spare.isOtpVerified || spare.status.contains('Complete'));
-
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: colors.cardBg,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: isCollected ? AppColors.success : colors.border,
-          width: isCollected ? 1.5 : 1.0,
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Row(
-                  children: [
-                    Icon(
-                      isCollected
-                          ? Icons.check_circle_rounded
-                          : Icons.storefront_rounded,
-                      color: isCollected ? AppColors.success : colors.copperGold,
-                      size: 18,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'JOB SPARE PARTS & MATERIALS',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color:
-                              isCollected ? AppColors.success : colors.copperGold,
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: 0.6,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                decoration: BoxDecoration(
-                  color: (isCollected ? AppColors.success : colors.copperGold)
-                      .withOpacity(0.18),
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Text(
-                  isCollected ? 'READY TO INSTALL' : 'SHOP VERIFICATION',
-                  style: TextStyle(
-                    color: isCollected ? AppColors.success : colors.copperGold,
-                    fontSize: 9.0,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          if (spare != null) ...[
-            Text(
-              spare.products.map((p) => '${p.quantity}x ${p.name}').join('\n'),
-              style: TextStyle(
-                color: colors.textPrimary,
-                fontSize: 12.5,
-                fontWeight: FontWeight.w700,
-                height: 1.35,
-              ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              isCollected
-                  ? '✓ Verified with OTP (${spare.pickupOtp}) from ${spare.shopkeeperName}. Parts in hand, proceed to install.'
-                  : 'Pickup OTP: ${spare.pickupOtp} • Tell this OTP to ${spare.shopkeeperName} to receive parts.',
-              style: TextStyle(
-                color: colors.textSecondary,
-                fontSize: 11,
-              ),
-            ),
-            if (!isCollected) ...[
-              const SizedBox(height: 10),
-              SizedBox(
-                width: double.infinity,
-                child: OutlinedButton.icon(
-                  icon: Icon(Icons.storefront,
-                      size: 16, color: colors.copperGold),
-                  label: Text(
-                    'OPEN SHOP & VERIFY OTP (${spare.pickupOtp})',
-                    style: TextStyle(
-                      color: colors.copperGold,
-                      fontSize: 11,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  style: OutlinedButton.styleFrom(
-                    side: BorderSide(color: colors.copperGold),
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                  ),
-                  onPressed: () {
-                    Navigator.of(context).pushNamed('/shop');
-                  },
-                ),
-              ),
-            ],
-          ] else ...[
-            Text(
-              'Need replacement components or spare parts for this service?',
-              style: TextStyle(color: colors.textSecondary, fontSize: 11.5),
-            ),
-            const SizedBox(height: 10),
-            SizedBox(
-              width: double.infinity,
-              child: OutlinedButton.icon(
-                icon: Icon(Icons.storefront,
-                    size: 16, color: colors.copperGold),
-                label: Text(
-                  'ORDER SPARES FROM LOCAL SHOPS (WITH OTP)',
-                  style: TextStyle(
-                    color: colors.copperGold,
-                    fontSize: 11,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                style: OutlinedButton.styleFrom(
-                  side: BorderSide(color: colors.copperGold),
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                ),
-                onPressed: () {
-                  Navigator.of(context).pushNamed('/shop');
-                },
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
 }

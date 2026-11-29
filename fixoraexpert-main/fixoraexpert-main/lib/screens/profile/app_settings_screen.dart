@@ -673,7 +673,7 @@ class AppSettingsScreen extends StatelessWidget {
             Divider(color: colors.border, height: 1),
             const SizedBox(height: 10),
             Text(
-              '© 2026 FIXORA Systems Inc. All rights reserved.',
+              '© 2026 FIXORA • Mahendra Institute of Technology (CSE)',
               textAlign: TextAlign.center,
               style: TextStyle(
                   color: colors.textSecondary.withOpacity(0.7), fontSize: 10),

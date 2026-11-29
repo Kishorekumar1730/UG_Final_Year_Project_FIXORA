@@ -6,7 +6,6 @@ import '../../services/settings_provider.dart';
 import '../home/expert_home_screen.dart';
 import '../service_requests/service_requests_screen.dart';
 import '../completed_jobs/completed_jobs_screen.dart';
-import '../shop/shop_screen.dart';
 import '../profile/expert_profile_screen.dart';
 
 /// Inherited scope allowing child screens to switch tabs on the active MainShellScreen
@@ -56,7 +55,7 @@ class MainShellScreen extends StatefulWidget {
       scope.switchTab(tabIndex, jobsSubTab: jobsSubTab);
       return;
     }
-    final routes = ['/home', '/requests', '/jobs', '/shop', '/profile'];
+    final routes = ['/home', '/requests', '/jobs', '/profile'];
     if (tabIndex >= 0 && tabIndex < routes.length) {
       Navigator.of(context).pushNamed(routes[tabIndex]);
     }
@@ -136,7 +135,6 @@ class _MainShellScreenState extends State<MainShellScreen> {
               ExpertHomeScreen(showBottomNav: false),
               ServiceRequestsScreen(showBottomNav: false),
               CompletedJobsScreen(showBottomNav: false),
-              ShopScreen(showBottomNav: false),
               ExpertProfileScreen(showBottomNav: false),
             ],
           ),

@@ -22,7 +22,6 @@ class AppColors {
   // Role based Neon Colors
   static const Color customerNeon = Color(0xFF00E5FF); // Cyan Neon
   static const Color providerNeon = Color(0xFFFF9100); // Orange Neon
-  static const Color shopKeeperNeon = Color(0xFFD500F9); // Purple Neon
 
   static Color getRoleColor(UserRole role) {
     switch (role) {
@@ -30,8 +29,6 @@ class AppColors {
         return customerNeon;
       case UserRole.provider:
         return providerNeon;
-      case UserRole.shopKeeper:
-        return shopKeeperNeon;
       default:
         return royalPurple;
     }

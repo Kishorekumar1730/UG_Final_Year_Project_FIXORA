@@ -85,12 +85,8 @@ class _SplashScreenState extends State<SplashScreen>
     final isValid = await _authCheckFuture;
     if (!mounted) return;
 
-    final session = AuthService.currentSession;
-    final role = session?.role;
-
-    // Navigate to respective Home Screen; defaults to FIXORA Expert Home screen (/home)
-    final targetRoute =
-        (isValid && role == 'customer') ? '/customer_home' : '/home';
+    // Navigate to FIXORA Expert Home screen (/home) if authenticated, else /login
+    final targetRoute = isValid ? '/home' : '/login';
     debugPrint('[SplashScreen] Video completed. Navigating to $targetRoute.');
     Navigator.of(context).pushReplacementNamed(targetRoute);
   }

@@ -6,7 +6,6 @@ import '../widgets/neumorphic_button.dart';
 import '../utils/page_transitions.dart';
 import 'customer/customer_home.dart';
 import 'provider/provider_home.dart';
-import 'shopkeeper/shopkeeper_home.dart';
 
 class OtpVerificationScreen extends StatefulWidget {
   final String email;
@@ -70,8 +69,6 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
       Widget destination;
       if (widget.role == UserRole.customer) {
         destination = const CustomerHome();
-      } else if (widget.role == UserRole.shopKeeper) {
-        destination = const ShopkeeperHome();
       } else {
         destination = const ProviderHome();
       }

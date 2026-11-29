@@ -5,7 +5,6 @@ import '../../widgets/technician_bike_animation.dart';
 import '../../services/technician_service.dart';
 import '../../services/auth_service.dart';
 import '../home/expert_home_screen.dart';
-import '../home/customer_home_screen.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -108,11 +107,8 @@ class _LoginScreenState extends State<LoginScreen>
         _isLoading = false;
       });
 
-      // Role-Based Navigation: Customer Home vs Technician Dashboard (Requirement 4)
-      final role = res['role'] ?? 'technician';
-      final Widget targetWidget = role == 'customer'
-          ? const CustomerHomeScreen()
-          : const ExpertHomeScreen();
+      // Provider Home Dashboard Navigation
+      const Widget targetWidget = ExpertHomeScreen();
 
       // Smooth custom fade route transition to Home Dashboard
       Navigator.of(context).pushReplacement(

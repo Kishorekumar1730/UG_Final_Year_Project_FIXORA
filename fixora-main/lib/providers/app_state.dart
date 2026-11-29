@@ -11,7 +11,6 @@ enum UserRole {
   none,
   customer,
   provider,
-  shopKeeper,
 }
 
 enum BookingStatus {
@@ -104,43 +103,6 @@ class CountryData {
   });
 }
 
-class Product {
-  final String id;
-  final String name;
-  final double price;
-  final double? originalPrice;
-  final String iconName;
-  final String shopkeeperId;
-  final String category;
-
-  Product({
-    required this.id,
-    required this.name,
-    required this.price,
-    this.originalPrice,
-    required this.iconName,
-    required this.shopkeeperId,
-    required this.category,
-  });
-}
-
-class ShopOrder {
-  final String orderId;
-  final Product product;
-  final int quantity;
-  final String technicianId;
-  final String collectionCode;
-  bool isCollected;
-
-  ShopOrder({
-    required this.orderId,
-    required this.product,
-    required this.quantity,
-    required this.technicianId,
-    required this.collectionCode,
-    this.isCollected = false,
-  });
-}
 
 
 class AppState extends ChangeNotifier {
@@ -223,124 +185,6 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  // Shopkeeper Specific State
-  bool _isShopProfileComplete = false;
-  String _shopName = 'Your Shop Name';
-  String _shopLocation = 'Your Location';
-  String _shopDescription = 'Update your shop description to attract more customers.';
-  String _shopLicenseNumber = '';
-  String _bankAccountNumber = '';
-  double _shopRevenue = 45200.0;
-
-  bool get isShopProfileComplete => _isShopProfileComplete;
-  String get shopName => _shopName;
-  String get shopLocation => _shopLocation;
-  String get shopDescription => _shopDescription;
-  String get shopLicenseNumber => _shopLicenseNumber;
-  String get bankAccountNumber => _bankAccountNumber;
-  double get shopRevenue => _shopRevenue;
-
-  void updateShopProfile(String name, String location, String description, String license, String account) {
-    _shopName = name;
-    _shopLocation = location;
-    _shopDescription = description;
-    _shopLicenseNumber = license;
-    _bankAccountNumber = account;
-    _isShopProfileComplete = true;
-    notifyListeners();
-  }
-
-  void withdrawFunds(double amount) {
-    if (_shopRevenue >= amount) {
-      _shopRevenue -= amount;
-      notifyListeners();
-    }
-  }
-
-  // Marketplace State
-  final List<Product> _marketplaceProducts = [
-    Product(id: 'p1', name: 'Premium Synthetic Engine Oil (5W-30)', price: 45.0, originalPrice: 60.0, iconName: 'water_drop', shopkeeperId: 'shop1', category: 'Auto'),
-    Product(id: 'p2', name: 'Car Brake Shoe Set', price: 85.0, originalPrice: 110.0, iconName: 'car_repair', shopkeeperId: 'shop1', category: 'Auto'),
-    Product(id: 'p3', name: 'AC Copper Pipe Roll (15m)', price: 120.0, originalPrice: 150.0, iconName: 'plumbing', shopkeeperId: 'shop2', category: 'Home'),
-    Product(id: 'p4', name: 'R32 Refrigerant Gas Cylinder (AC Spare)', price: 95.0, originalPrice: 130.0, iconName: 'propane', shopkeeperId: 'shop2', category: 'Home'),
-    Product(id: 'p5', name: 'Heavy Duty Jump Starter', price: 150.0, iconName: 'battery_charging_full', shopkeeperId: 'shop1', category: 'Auto'),
-    Product(id: 'p6', name: 'Gas Stove Knob Replacement', price: 12.0, originalPrice: 15.0, iconName: 'kitchen', shopkeeperId: 'shop2', category: 'Home'),
-  ];
-  
-  final List<ShopOrder> _shopOrders = [];
-  
-  List<Product> get marketplaceProducts => _marketplaceProducts;
-  List<ShopOrder> get shopOrders => _shopOrders;
-
-  Future<void> addProduct(Product product) async {
-    _marketplaceProducts.add(product);
-    notifyListeners();
-
-    try {
-      final DatabaseReference ref = FirebaseDatabase.instance.ref('products');
-      await ref.child(product.id).set({
-        'id': product.id,
-        'name': product.name,
-        'price': product.price,
-        'originalPrice': product.originalPrice,
-        'iconName': product.iconName,
-        'shopkeeperId': product.shopkeeperId,
-        'category': product.category,
-        'createdAt': DateTime.now().toIso8601String(),
-      });
-      debugPrint('Product saved to Firebase successfully!');
-    } catch (e) {
-      debugPrint('Error saving to Firebase: $e');
-    }
-  }
-
-  void removeProduct(String id) {
-    _marketplaceProducts.removeWhere((p) => p.id == id);
-    notifyListeners();
-  }
-
-  void updateProductPrice(String id, double newPrice) {
-    final index = _marketplaceProducts.indexWhere((p) => p.id == id);
-    if (index != -1) {
-      final old = _marketplaceProducts[index];
-      _marketplaceProducts[index] = Product(
-        id: old.id,
-        name: old.name,
-        price: newPrice,
-        originalPrice: old.originalPrice,
-        iconName: old.iconName,
-        shopkeeperId: old.shopkeeperId,
-        category: old.category,
-      );
-      notifyListeners();
-    }
-  }
-
-  
-  String placeShopOrder(Product product, int quantity) {
-    // Generate a 6-digit code
-    final code = (100000 + (DateTime.now().millisecondsSinceEpoch % 900000)).toString();
-    final order = ShopOrder(
-      orderId: 'ORD-${DateTime.now().millisecondsSinceEpoch}',
-      product: product,
-      quantity: quantity,
-      technicianId: _currentUserEmail ?? 'tech_1',
-      collectionCode: code,
-    );
-    _shopOrders.add(order);
-    notifyListeners();
-    return code;
-  }
-  
-  bool verifyShopOrder(String collectionCode) {
-    final index = _shopOrders.indexWhere((o) => o.collectionCode == collectionCode && !o.isCollected);
-    if (index != -1) {
-      _shopOrders[index].isCollected = true;
-      notifyListeners();
-      return true;
-    }
-    return false;
-  }
 
 
   // Global Bookings List
@@ -500,8 +344,6 @@ class AppState extends ChangeNotifier {
     
     if (role == UserRole.provider) {
       _currentUserName = "Alex Mercer"; // Service Person Name
-    } else if (role == UserRole.shopKeeper) {
-      _currentUserName = "Shop Owner";
     } else {
       if (_currentUserName == "CUSTOMER") _currentUserName = "John Doe";
     }
