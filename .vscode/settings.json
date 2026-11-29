@@ -1,5 +1,8 @@
 {
+  "java.server.launchMode": "LightWeight",
   "java.import.gradle.enabled": false,
+  "java.gradle.buildServer.enabled": "off",
+  "java.gradle.buildServer.openBuildOutput": "neverOpen",
   "java.import.maven.enabled": false,
   "java.autobuild.enabled": false,
   "java.configuration.updateBuildConfiguration": "disabled",
