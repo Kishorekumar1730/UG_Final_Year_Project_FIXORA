@@ -24,7 +24,6 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
 
   Color get _themeColor {
     if (widget.role == UserRole.customer) return const Color(0xFFFF5A00); // Orange
-    if (widget.role == UserRole.shopKeeper) return const Color(0xFFC0C0C0); // Silver
     return const Color(0xFFFFD700); // Gold
   }
 
