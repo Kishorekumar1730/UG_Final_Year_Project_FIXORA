@@ -36,6 +36,11 @@ from app.services.provider_fulfillment_service import (
     list_provider_assigned_bookings,
     get_provider_dashboard_metrics,
 )
+from app.services.matching_service import (
+    MatchingEngineService,
+    execute_matching_workflow,
+    dispatch_matched_provider_to_booking,
+)
 
 __all__ = [
     "register_customer",
@@ -65,4 +70,7 @@ __all__ = [
     "complete_booking",
     "list_provider_assigned_bookings",
     "get_provider_dashboard_metrics",
+    "MatchingEngineService",
+    "execute_matching_workflow",
+    "dispatch_matched_provider_to_booking",
 ]

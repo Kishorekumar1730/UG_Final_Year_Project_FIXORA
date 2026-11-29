@@ -1,0 +1,82 @@
+from typing import Optional, List, Dict, Any
+from datetime import datetime
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class MatchingRequestCreate(BaseModel):
+    """Payload schema for triggering AI/ML provider matching."""
+    booking_id: Optional[int] = Field(default=None, description="Target booking identifier to find matches for")
+    booking_reference: Optional[str] = Field(default=None, description="Booking reference code (e.g. FXR-BK-...)")
+    service_item_id: Optional[int] = Field(default=None, description="Service item requested if booking not yet finalized")
+    service_slug: Optional[str] = Field(default=None, description="Service slug requested if booking not yet finalized")
+    customer_latitude: Optional[float] = Field(default=None, ge=-90.0, le=90.0, description="Override service latitude")
+    customer_longitude: Optional[float] = Field(default=None, ge=-180.0, le=180.0, description="Override service longitude")
+    max_distance_km: Optional[float] = Field(default=25.0, gt=0, le=100.0, description="Maximum geofence search radius in km")
+    limit: Optional[int] = Field(default=5, ge=1, le=20, description="Maximum number of ranked providers to return")
+
+
+class MatchFactorBreakdown(BaseModel):
+    """Explainable decomposed scoring metrics according to academic transparency standards."""
+    distance_factor: float = Field(..., description="Proximity score [0.0 - 1.0], closer yields higher score")
+    rating_factor: float = Field(..., description="Customer satisfaction normalized score [0.0 - 1.0]")
+    skill_factor: float = Field(..., description="Domain trade qualification competence [0.0 - 1.0]")
+    experience_factor: float = Field(..., description="Tenure and completed job volume bonus [0.0 - 1.0]")
+    workload_factor: float = Field(..., description="Real-time availability and concurrent load factor [0.0 - 1.0]")
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class MatchedCandidateResponse(BaseModel):
+    """Ranked provider candidate with regression match score and transparent explanation."""
+    rank_position: int = Field(..., description="Ranking position: 1 is top recommended provider")
+    match_score: float = Field(..., description="Calculated/predicted match score out of 100.0")
+    match_percentage: str = Field(..., description="Formatted compatibility percentage (e.g. '96%')")
+    provider_profile_id: int
+    provider_user_id: int
+    business_name: str
+    full_name: str
+    phone_number: str
+    average_rating: float
+    completed_jobs_count: int
+    experience_years: float
+    experience_tier: str
+    is_certified: bool
+    distance_km: float
+    estimated_arrival_minutes: int
+    is_online: bool
+    match_factors: MatchFactorBreakdown
+    match_explanation: str
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class MatchingResponse(BaseModel):
+    """Complete response returned by the AI/ML matching engine."""
+    matching_request_id: int
+    booking_id: Optional[int] = None
+    booking_reference: Optional[str] = None
+    service_name: str
+    target_latitude: float
+    target_longitude: float
+    candidate_count: int
+    model_version: str
+    execution_time_ms: float
+    candidates: List[MatchedCandidateResponse]
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class DispatchMatchRequest(BaseModel):
+    """Payload to dispatch a specific matched provider to a booking."""
+    provider_profile_id: int = Field(..., description="Target provider profile to assign and dispatch")
+
+
+class DispatchMatchResponse(BaseModel):
+    """Response confirming atomic dispatch assignment."""
+    booking_reference: str
+    status: str
+    assigned_provider_id: int
+    assigned_provider_name: str
+    message: str
+
+    model_config = ConfigDict(from_attributes=True)

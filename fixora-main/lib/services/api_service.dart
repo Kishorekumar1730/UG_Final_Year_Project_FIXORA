@@ -221,4 +221,78 @@ class ApiService {
       return false;
     }
   }
+
+  // =========================================================================
+  // MODULE 4: AI/ML & PROVIDER MATCHING INTEGRATION
+  // =========================================================================
+
+  /// Request AI/ML recommended service providers based on spatial geofence & ML ranking
+  Future<Map<String, dynamic>?> recommendProviders({
+    required int serviceId,
+    required double latitude,
+    required double longitude,
+    double maxRadiusKm = 25.0,
+    int topK = 5,
+  }) async {
+    try {
+      final resp = await post('/matching/recommend', {
+        'service_id': serviceId,
+        'customer_lat': latitude,
+        'customer_lon': longitude,
+        'max_radius_km': maxRadiusKm,
+        'top_k': topK,
+      });
+      if (resp.statusCode == 200) {
+        return jsonDecode(resp.body);
+      }
+    } catch (e) {
+      debugPrint('[ApiService] Error in AI provider recommendation: $e');
+    }
+    return null;
+  }
+
+  /// Run AI matching engine on an existing pending booking
+  Future<Map<String, dynamic>?> matchBookingWithProviders(
+    String bookingIdOrRef, {
+    int topK = 5,
+  }) async {
+    try {
+      final resp = await post('/matching/bookings/$bookingIdOrRef/match?top_k=$topK', {});
+      if (resp.statusCode == 200) {
+        return jsonDecode(resp.body);
+      }
+    } catch (e) {
+      debugPrint('[ApiService] Error matching booking with providers: $e');
+    }
+    return null;
+  }
+
+  /// Dispatch an AI matched provider to an unassigned booking
+  Future<bool> dispatchMatchedProvider(
+    String bookingIdOrRef, {
+    required int providerId,
+  }) async {
+    try {
+      final resp = await post('/matching/bookings/$bookingIdOrRef/dispatch', {
+        'provider_id': providerId,
+      });
+      return resp.statusCode == 200;
+    } catch (e) {
+      debugPrint('[ApiService] Error dispatching matched provider: $e');
+      return false;
+    }
+  }
+
+  /// Retrieve current AI model performance metrics
+  Future<Map<String, dynamic>?> fetchMatchingModelMetrics() async {
+    try {
+      final resp = await get('/matching/metrics');
+      if (resp.statusCode == 200) {
+        return jsonDecode(resp.body);
+      }
+    } catch (e) {
+      debugPrint('[ApiService] Error fetching matching metrics: $e');
+    }
+    return null;
+  }
 }
