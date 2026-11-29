@@ -8,7 +8,8 @@
     <application
         android:label="Fixora Expert"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher">
+        android:icon="@mipmap/ic_launcher"
+        android:usesCleartextTraffic="true">
         <activity
             android:name=".fixora_expert_flutter.MainActivity"
             android:exported="true"
