@@ -1,13 +1,37 @@
 {
-  "java.configuration.updateBuildConfiguration": "automatic",
-  "gradle.autoDetect": "on",
-  "gradle.nestedProjects": true,
+  "java.import.gradle.enabled": false,
+  "java.import.maven.enabled": false,
+  "java.autobuild.enabled": false,
+  "java.configuration.updateBuildConfiguration": "disabled",
+  "java.project.importOnFirstTimeStartup": "disabled",
+  "gradle.autoDetect": "off",
+  "gradle.nestedProjects": false,
+  "java.import.exclusions": [
+    "**/node_modules/**",
+    "**/.metadata/**",
+    "**/backend/**",
+    "**/ml/**",
+    "**/.pytest_cache/**",
+    "**/build/**",
+    "**/fixora-main/**",
+    "**/fixoraexpert-main/**"
+  ],
   "files.exclude": {
     "**/.git": true,
     "**/.svn": true,
     "**/.hg": true,
     "**/CVS": true,
     "**/.DS_Store": true,
-    "**/Thumbs.db": true
+    "**/Thumbs.db": true,
+    "**/android/.gradle": true,
+    "**/android/.kotlin": true
+  },
+  "files.watcherExclude": {
+    "**/.git/objects/**": true,
+    "**/.git/subtree-cache/**": true,
+    "**/node_modules/*/**": true,
+    "**/.gradle/**": true,
+    "**/build/**": true,
+    "**/.dart_tool/**": true
   }
 }
