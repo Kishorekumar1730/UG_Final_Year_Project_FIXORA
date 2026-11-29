@@ -1,4 +1,10 @@
 {
+  "python.analysis.extraPaths": [
+    "${workspaceFolder}/backend"
+  ],
+  "python.autoComplete.extraPaths": [
+    "${workspaceFolder}/backend"
+  ],
   "java.server.launchMode": "LightWeight",
   "java.import.gradle.enabled": false,
   "java.import.gradle.wrapper.enabled": false,
