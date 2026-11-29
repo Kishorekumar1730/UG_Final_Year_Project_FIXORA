@@ -64,7 +64,10 @@ class Settings(BaseSettings):
     ML_MODEL_PATH: str = r"D:\Final_Year_Project_Build\ml\models\matching_model.joblib"
     
     model_config = SettingsConfigDict(
-        env_file=".env",
+        env_file=(
+            os.path.abspath(os.path.join(os.path.dirname(__file__), "../../.env")),
+            ".env"
+        ),
         env_file_encoding="utf-8",
         case_sensitive=True,
         extra="ignore"

@@ -1,7 +1,7 @@
-from typing import Optional, List
+from typing import Optional, List, Any
 from datetime import datetime
 from decimal import Decimal
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.schemas.service import ServiceItemResponse
 
@@ -19,6 +19,18 @@ class BookingCreateRequest(BaseModel):
     voice_note_url: Optional[str] = Field(default=None, max_length=500, description="Storage URI of recorded voice note")
     problem_photo_url: Optional[str] = Field(default=None, max_length=500, description="Storage URI of uploaded fault photograph")
     estimated_price: Optional[Decimal] = Field(default=None, description="Estimated price calculated on client")
+
+    @model_validator(mode="before")
+    @classmethod
+    def alias_coordinates(cls, data: Any) -> Any:
+        if isinstance(data, dict):
+            if "service_latitude" not in data and "latitude" in data:
+                data["service_latitude"] = data["latitude"]
+            if "service_longitude" not in data and "longitude" in data:
+                data["service_longitude"] = data["longitude"]
+            if "service_item_id" not in data and "service_id" in data:
+                data["service_item_id"] = data["service_id"]
+        return data
 
 
 class BookingStatusHistoryResponse(BaseModel):
