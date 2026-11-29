@@ -11,20 +11,36 @@ class OtpVerificationScreen extends StatefulWidget {
   final String email;
   final UserRole role;
 
-  const OtpVerificationScreen({super.key, required this.email, required this.role});
+  const OtpVerificationScreen({
+    super.key,
+    required this.email,
+    required this.role,
+  });
 
   @override
   State<OtpVerificationScreen> createState() => _OtpVerificationScreenState();
 }
 
 class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
-  final List<TextEditingController> _controllers = List.generate(4, (_) => TextEditingController());
+  final List<TextEditingController> _controllers = List.generate(
+    4,
+    (_) => TextEditingController(),
+  );
   final List<FocusNode> _focusNodes = List.generate(4, (_) => FocusNode());
   bool _isLoading = false;
 
   Color get _themeColor {
-    if (widget.role == UserRole.customer) return const Color(0xFFFF5A00); // Orange
-    return const Color(0xFFFFD700); // Gold
+    if (widget.role == UserRole.customer) {
+      return const Color(0xFFFF5A00); // FIXORA Electric Orange
+    }
+    return const Color(0xFFFFD700); // FIXORA Expert Gold
+  }
+
+  Color get _textColor {
+    if (widget.role == UserRole.customer) {
+      return Colors.white;
+    }
+    return Colors.black; // High contrast on Gold
   }
 
   @override
@@ -39,38 +55,41 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
   }
 
   void _verifyOtp() {
-    String otp = _controllers.map((c) => c.text).join();
+    final String otp = _controllers.map((c) => c.text).join();
     if (otp.length < 4) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please enter all 4 digits.'), backgroundColor: Colors.redAccent),
+        const SnackBar(
+          content: Text('Please enter all 4 digits.'),
+          backgroundColor: Colors.redAccent,
+        ),
       );
       return;
     }
 
     setState(() => _isLoading = true);
 
-    Future.delayed(const Duration(seconds: 2), () {
+    Future.delayed(const Duration(seconds: 1), () {
       if (!mounted) return;
       setState(() => _isLoading = false);
-      
+
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Email Verified Successfully!'), backgroundColor: Colors.green),
+        const SnackBar(
+          content: Text('Email Verified Successfully!'),
+          backgroundColor: Colors.green,
+        ),
       );
 
       final appState = Provider.of<AppState>(context, listen: false);
       appState.login(
         widget.email,
-        "password123", // Mock password
+        "password123",
         widget.role,
       );
 
-      // Navigate to Home screen
-      Widget destination;
-      if (widget.role == UserRole.customer) {
-        destination = const CustomerHome();
-      } else {
-        destination = const ProviderHome();
-      }
+      // Navigate to respective Home Screen
+      final Widget destination = widget.role == UserRole.customer
+          ? const CustomerHome()
+          : const ProviderHome();
 
       Navigator.of(context).pushAndRemoveUntil(
         RollingPageRoute(page: destination),
@@ -85,7 +104,6 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
         FocusScope.of(context).requestFocus(_focusNodes[index + 1]);
       } else {
         FocusScope.of(context).unfocus();
-        // Optional: auto verify could be called here
       }
     } else {
       if (index > 0) {
@@ -117,7 +135,11 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
         keyboardType: TextInputType.number,
         textAlign: TextAlign.center,
         maxLength: 1,
-        style: GoogleFonts.outfit(fontSize: 24, fontWeight: FontWeight.bold, color: Colors.white),
+        style: GoogleFonts.outfit(
+          fontSize: 24,
+          fontWeight: FontWeight.bold,
+          color: Colors.white,
+        ),
         decoration: const InputDecoration(
           counterText: "",
           border: InputBorder.none,
@@ -135,7 +157,10 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
         backgroundColor: Colors.transparent,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white70),
+          icon: const Icon(
+            Icons.arrow_back_ios_new_rounded,
+            color: Colors.white70,
+          ),
           onPressed: () => Navigator.of(context).pop(),
         ),
       ),
@@ -146,7 +171,11 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const SizedBox(height: 40),
-              Icon(Icons.mark_email_read_outlined, size: 80, color: _themeColor),
+              Icon(
+                Icons.mark_email_read_outlined,
+                size: 80,
+                color: _themeColor,
+              ),
               const SizedBox(height: 24),
               Text(
                 'Verify Your Email',
@@ -169,14 +198,14 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
                 ),
               ),
               const SizedBox(height: 40),
-              
+
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: List.generate(4, (index) => _buildOtpBox(index)),
               ),
-              
+
               const SizedBox(height: 40),
-              
+
               NeumorphicButton(
                 baseColor: _themeColor,
                 onPressed: _isLoading ? () {} : _verifyOtp,
@@ -184,26 +213,32 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
                     ? SizedBox(
                         width: 24,
                         height: 24,
-                        child: CircularProgressIndicator(strokeWidth: 2, color: _themeColor == const Color(0xFFC0C0C0) ? Colors.black : Colors.white),
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: _textColor,
+                        ),
                       )
                     : Text(
                         'Verify',
                         style: GoogleFonts.outfit(
                           fontSize: 16,
                           fontWeight: FontWeight.w600,
-                          color: _themeColor == const Color(0xFFC0C0C0) ? Colors.black : Colors.white,
+                          color: _textColor,
                           letterSpacing: 1.5,
                         ),
                       ),
               ),
               const SizedBox(height: 24),
-              
+
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   Text(
                     "Didn't receive code? ",
-                    style: GoogleFonts.outfit(color: Colors.white60, fontSize: 13),
+                    style: GoogleFonts.outfit(
+                      color: Colors.white60,
+                      fontSize: 13,
+                    ),
                   ),
                   GestureDetector(
                     onTap: () {
