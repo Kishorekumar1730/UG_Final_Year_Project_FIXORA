@@ -1,0 +1,80 @@
+# ==============================================================================
+# FIXORA Master Root .gitignore
+# ==============================================================================
+
+# Environment Secrets & Local Config (NEVER COMMIT)
+*.env
+.env
+.env.local
+.env.*.local
+!*.env.example
+
+# Python Bytecode & Cache
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# Virtual Environments
+venv/
+env/
+ENV/
+.venv/
+
+# SQLite & Test Databases
+*.sqlite
+*.sqlite3
+*.db
+test_fixora.db
+
+# Alembic & Logs
+*.log
+alembic.log
+
+# Pytest & Coverage
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Local Uploads (Static User Media)
+backend/uploads/*
+!backend/uploads/.gitkeep
+
+# Flutter & Dart Tools (for apps)
+.dart_tool/
+.packages
+.pub/
+.pub-cache/
+android/.gradle/
+android/local.properties
+
+# Operating System Files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# IDE & Editor Settings
+.idea/
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+*.swp
+*~
