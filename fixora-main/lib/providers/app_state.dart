@@ -5,6 +5,7 @@ import 'package:geolocator/geolocator.dart';
 
 import '../models/user_model.dart';
 import '../services/sos_service.dart';
+import '../services/api_service.dart';
 
 enum UserRole {
   none,
@@ -581,10 +582,43 @@ class AppState extends ChangeNotifier {
     required String date,
     required String timeSlot,
     required String address,
+    String? serviceSlug,
+    double? latitude,
+    double? longitude,
+    String? problemDescription,
   }) async {
-    final bookingId = 'FX-${(1000 + _bookings.length * 3 + 17).toString()}';
+    // 1. Resolve slug from serviceName if not provided
+    final slug = serviceSlug ?? serviceName.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '-').replaceAll(RegExp(r'^-|-$'), '');
+
+    double lat = latitude ?? 13.0827;
+    double lng = longitude ?? 80.2707;
+    try {
+      final pos = await Geolocator.getCurrentPosition(locationSettings: const LocationSettings(accuracy: LocationAccuracy.medium)).timeout(const Duration(seconds: 3));
+      lat = pos.latitude;
+      lng = pos.longitude;
+    } catch (_) {}
+
+    String bookingId = 'FX-${(1000 + _bookings.length * 3 + 17).toString()}';
     final customerId = _currentUserEmail?.replaceAll('.', '_') ?? 'unknown_customer';
-    
+
+    // 2. Submit to FIXORA Independent Backend REST API
+    try {
+      final apiService = ApiService();
+      final backendBooking = await apiService.submitBooking(
+        serviceSlug: slug,
+        pickupAddress: address,
+        latitude: lat,
+        longitude: lng,
+        problemDescription: problemDescription,
+        estimatedPrice: price,
+      );
+      if (backendBooking != null && backendBooking['booking_reference'] != null) {
+        bookingId = backendBooking['booking_reference'];
+      }
+    } catch (e) {
+      debugPrint('[AppState] Backend booking creation notice: $e');
+    }
+
     final newBooking = Booking(
       id: bookingId,
       category: categoryName,
@@ -743,5 +777,66 @@ class AppState extends ChangeNotifier {
   void cancelSos() {
     _isSosActive = false;
     notifyListeners();
+  }
+
+  /// Synchronize customer bookings with the FIXORA Backend REST API
+  Future<void> fetchBackendBookings() async {
+    try {
+      final apiService = ApiService();
+      final rawList = await apiService.fetchCustomerBookings();
+      if (rawList.isNotEmpty) {
+        final List<Booking> remoteBookings = [];
+        for (final item in rawList) {
+          final sItem = item['service_item'];
+          final serviceName = sItem != null ? sItem['name'] as String : 'On-Demand Service';
+          final price = item['estimated_price'] != null ? double.tryParse(item['estimated_price'].toString()) ?? 199.0 : 199.0;
+
+          BookingStatus bStatus = BookingStatus.findingProvider;
+          final statusStr = (item['status'] as String? ?? 'requested').toLowerCase();
+          if (statusStr == 'assigned' || statusStr == 'accepted') {
+            bStatus = BookingStatus.providerAssigned;
+          } else if (statusStr == 'in_progress') {
+            bStatus = BookingStatus.inProgress;
+          } else if (statusStr == 'completed' || statusStr == 'cancelled') {
+            bStatus = BookingStatus.completed;
+          }
+
+          remoteBookings.add(Booking(
+            id: item['booking_reference'] ?? 'BK-${item['id']}',
+            category: 'Service',
+            serviceName: serviceName,
+            price: price,
+            date: item['created_at'] != null ? item['created_at'].toString().substring(0, 10) : 'Today',
+            timeSlot: item['booking_type'] ?? 'Instant',
+            address: item['pickup_address'] ?? 'Customer Location',
+            customerName: item['customer_name'] ?? (_currentUserName ?? 'Valued Customer'),
+            status: bStatus,
+          ));
+        }
+        _bookings.clear();
+        _bookings.addAll(remoteBookings);
+        notifyListeners();
+      }
+    } catch (e) {
+      debugPrint('[AppState] Error synchronizing backend bookings: $e');
+    }
+  }
+
+  /// Cancel a booking on the FIXORA Backend
+  Future<bool> cancelBookingOnBackend(String bookingRef) async {
+    try {
+      final success = await ApiService().cancelBooking(bookingRef);
+      if (success) {
+        final idx = _bookings.indexWhere((b) => b.id == bookingRef);
+        if (idx != -1) {
+          _bookings[idx].status = BookingStatus.completed;
+          notifyListeners();
+        }
+        return true;
+      }
+    } catch (e) {
+      debugPrint('[AppState] Error cancelling backend booking: $e');
+    }
+    return false;
   }
 }

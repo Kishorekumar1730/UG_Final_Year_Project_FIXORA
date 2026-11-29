@@ -101,4 +101,124 @@ class ApiService {
     await _storage.delete(key: 'jwt_token');
     await _storage.delete(key: 'user_id');
   }
+
+  // ==========================================================================
+  // Module 2: Service Discovery & Booking API Methods
+  // ==========================================================================
+
+  /// Fetch all active service categories from the FIXORA backend
+  Future<List<Map<String, dynamic>>> fetchServiceCategories() async {
+    try {
+      final resp = await get('/services/categories');
+      if (resp.statusCode == 200) {
+        final decoded = jsonDecode(resp.body);
+        if (decoded['data'] is List) {
+          return List<Map<String, dynamic>>.from(decoded['data']);
+        }
+      }
+    } catch (e) {
+      debugPrint('[ApiService] Error fetching categories: $e');
+    }
+    return [];
+  }
+
+  /// Search and filter service items from the FIXORA backend
+  Future<List<Map<String, dynamic>>> fetchServiceItems({
+    String? categorySlug,
+    String? search,
+    bool? isEmergency,
+  }) async {
+    try {
+      final queryParams = <String, String>{};
+      if (categorySlug != null) queryParams['category_slug'] = categorySlug;
+      if (search != null && search.isNotEmpty) queryParams['search'] = search;
+      if (isEmergency != null) queryParams['is_emergency'] = isEmergency.toString();
+
+      final uri = Uri.parse('$baseUrl/services/items').replace(queryParameters: queryParams.isEmpty ? null : queryParams);
+      final token = await getToken();
+      final resp = await http.get(
+        uri,
+        headers: {
+          'Content-Type': 'application/json',
+          if (token != null) 'Authorization': 'Bearer $token',
+        },
+      );
+      if (resp.statusCode == 200) {
+        final decoded = jsonDecode(resp.body);
+        if (decoded['data'] is List) {
+          return List<Map<String, dynamic>>.from(decoded['data']);
+        }
+      }
+    } catch (e) {
+      debugPrint('[ApiService] Error fetching service items: $e');
+    }
+    return [];
+  }
+
+  /// Submit a real customer booking to the FIXORA backend
+  Future<Map<String, dynamic>?> submitBooking({
+    required String serviceSlug,
+    required String pickupAddress,
+    required double latitude,
+    required double longitude,
+    String? problemDescription,
+    String bookingType = 'instant',
+    String? scheduledTime,
+    double? estimatedPrice,
+  }) async {
+    try {
+      final payload = {
+        'service_slug': serviceSlug,
+        'booking_type': bookingType,
+        if (scheduledTime != null) 'scheduled_time': scheduledTime,
+        'pickup_address': pickupAddress,
+        'service_latitude': latitude,
+        'service_longitude': longitude,
+        if (problemDescription != null) 'problem_description': problemDescription,
+        if (estimatedPrice != null) 'estimated_price': estimatedPrice,
+      };
+
+      final resp = await post('/bookings', payload);
+      if (resp.statusCode == 201) {
+        final decoded = jsonDecode(resp.body);
+        return decoded['data'];
+      } else {
+        final decoded = jsonDecode(resp.body);
+        debugPrint('[ApiService] Booking submission failed (${resp.statusCode}): ${decoded['detail']}');
+      }
+    } catch (e) {
+      debugPrint('[ApiService] Error submitting booking: $e');
+    }
+    return null;
+  }
+
+  /// Retrieve authenticated customer's real bookings from the FIXORA backend
+  Future<List<Map<String, dynamic>>> fetchCustomerBookings({String? status}) async {
+    try {
+      final endpoint = status != null ? '/bookings?status=$status' : '/bookings';
+      final resp = await get(endpoint);
+      if (resp.statusCode == 200) {
+        final decoded = jsonDecode(resp.body);
+        if (decoded['data'] is List) {
+          return List<Map<String, dynamic>>.from(decoded['data']);
+        }
+      }
+    } catch (e) {
+      debugPrint('[ApiService] Error fetching customer bookings: $e');
+    }
+    return [];
+  }
+
+  /// Cancel a booking via the FIXORA backend
+  Future<bool> cancelBooking(String bookingIdOrRef, {String? reason}) async {
+    try {
+      final resp = await post('/bookings/$bookingIdOrRef/cancel', {
+        'reason': reason ?? 'Customer requested cancellation',
+      });
+      return resp.statusCode == 200;
+    } catch (e) {
+      debugPrint('[ApiService] Error cancelling booking: $e');
+      return false;
+    }
+  }
 }

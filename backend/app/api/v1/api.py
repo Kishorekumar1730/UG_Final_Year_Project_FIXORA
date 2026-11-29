@@ -1,5 +1,5 @@
 from fastapi import APIRouter
-from app.api.v1.endpoints import health, auth, users
+from app.api.v1.endpoints import health, auth, users, services, bookings
 
 api_router = APIRouter()
 
@@ -9,3 +9,7 @@ api_router.include_router(health.router, tags=["Health & Diagnostics"])
 # Register Module 1: User & Access Management endpoints
 api_router.include_router(auth.router, tags=["Module 1: Authentication & Authorization"])
 api_router.include_router(users.router, tags=["Module 1: User Management & Profiles"])
+
+# Register Module 2: Service Discovery & Booking endpoints
+api_router.include_router(services.router, tags=["Module 2: Service Discovery & Catalogue"])
+api_router.include_router(bookings.router, tags=["Module 2: Booking Management"])

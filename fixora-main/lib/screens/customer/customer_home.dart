@@ -28,6 +28,14 @@ class _CustomerHomeState extends State<CustomerHome> {
   int _currentIndex = 0; // Start on Explore
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      Provider.of<AppState>(context, listen: false).fetchBackendBookings();
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
     final appState = Provider.of<AppState>(context);
     final userName = appState.currentUserName ?? 'Valued Guest';
