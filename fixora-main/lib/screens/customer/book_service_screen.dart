@@ -123,7 +123,7 @@ class _BookServiceScreenState extends State<BookServiceScreen> {
     super.dispose();
   }
 
-  void _confirmBooking() {
+  void _confirmBooking() async {
     if (_selectedItem == null) return;
     
     final appState = Provider.of<AppState>(context, listen: false);
@@ -131,7 +131,7 @@ class _BookServiceScreenState extends State<BookServiceScreen> {
     // Create the booking
     final double locationFee = _locationFees[_selectedLocation] ?? 0.0;
     final double basePrice = _selectedItem!.basePrice + locationFee;
-    appState.createBooking(
+    await appState.createBooking(
       categoryName: widget.category.name,
       serviceName: _selectedItem!.name,
       price: basePrice,
@@ -140,6 +140,7 @@ class _BookServiceScreenState extends State<BookServiceScreen> {
       address: _addressController.text.trim(),
     );
 
+    if (!mounted) return;
     // Navigate to Searching Technician Screen
     final newBooking = appState.bookings.first;
     Navigator.of(context).pushReplacement(

@@ -15,6 +15,17 @@ from app.schemas.user import (
     ProviderProfileUpdateRequest,
     UserResponse,
 )
+from app.schemas.service import (
+    ServiceItemResponse,
+    ServiceCategoryResponse,
+    ServiceDetailResponse,
+)
+from app.schemas.booking import (
+    BookingCreateRequest,
+    BookingResponse,
+    BookingStatusHistoryResponse,
+    BookingCancelRequest,
+)
 
 __all__ = [
     "HealthResponse",
@@ -32,4 +43,11 @@ __all__ = [
     "ProviderProfileResponse",
     "ProviderProfileUpdateRequest",
     "UserResponse",
+    "ServiceItemResponse",
+    "ServiceCategoryResponse",
+    "ServiceDetailResponse",
+    "BookingCreateRequest",
+    "BookingResponse",
+    "BookingStatusHistoryResponse",
+    "BookingCancelRequest",
 ]
