@@ -413,4 +413,17 @@ class FixoraApiClient {
       };
     }
   }
+
+  /// Retrieve AI/ML matching system metrics for analytics
+  static Future<Map<String, dynamic>?> fetchMatchingMetrics() async {
+    try {
+      final response = await get('/matching/metrics').timeout(const Duration(seconds: 8));
+      if (response.statusCode == 200) {
+        return jsonDecode(response.body);
+      }
+    } catch (e) {
+      debugPrint('[FixoraApiClient] fetchMatchingMetrics note: $e');
+    }
+    return null;
+  }
 }

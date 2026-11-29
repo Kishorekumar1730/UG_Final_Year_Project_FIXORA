@@ -36,6 +36,14 @@ from app.schemas.provider_fulfillment import (
     ProviderJobItemResponse,
     ProviderDashboardResponse,
 )
+from app.schemas.matching import (
+    MatchingRequestCreate,
+    MatchFactorBreakdown,
+    MatchedCandidateResponse,
+    MatchingResponse,
+    DispatchMatchRequest,
+    DispatchMatchResponse,
+)
 
 __all__ = [
     "HealthResponse",
@@ -68,4 +76,10 @@ __all__ = [
     "ProviderAssignmentResponse",
     "ProviderJobItemResponse",
     "ProviderDashboardResponse",
+    "MatchingRequestCreate",
+    "MatchFactorBreakdown",
+    "MatchedCandidateResponse",
+    "MatchingResponse",
+    "DispatchMatchRequest",
+    "DispatchMatchResponse",
 ]
