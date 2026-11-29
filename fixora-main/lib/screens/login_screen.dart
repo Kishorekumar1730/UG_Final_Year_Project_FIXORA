@@ -10,6 +10,7 @@ import 'provider/provider_home.dart';
 import 'forgot_password_screen.dart';
 import 'signup_screen.dart';
 import '../widgets/neumorphic_button.dart';
+import '../widgets/fixora_brand_logo.dart';
 import '../utils/page_transitions.dart';
 import 'language_selection_screen.dart';
 
@@ -140,14 +141,16 @@ class _LoginScreenState extends State<LoginScreen> {
       ),
       body: Stack(
         children: [
-          // Theme Background Color is inherited
-          // Textured Background Image (low opacity for subtle wall texture)
-          Positioned.fill(
-            child: Opacity(
-              opacity: 0.05,
-              child: Image.asset(
-                'assets/images/image.png',
-                fit: BoxFit.cover,
+          // Deep Obsidian Gradient Backdrop
+          Container(
+            decoration: const BoxDecoration(
+              gradient: RadialGradient(
+                center: Alignment(0.0, -0.5),
+                radius: 1.15,
+                colors: [
+                  Color(0xFF17202D),
+                  Color(0xFF0C1015),
+                ],
               ),
             ),
           ),
@@ -159,16 +162,15 @@ class _LoginScreenState extends State<LoginScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const SizedBox(height: 10),
-                    // Top-Centered High-Contrast Logo Image (No lanterns!)
-                    Center(
-                      child: Container(
-                        height: 220,
-                        width: double.infinity,
-                        margin: const EdgeInsets.only(bottom: 12),
-                        child: Image.asset(
-                          'assets/images/image.png',
-                          fit: BoxFit.contain,
+                    const SizedBox(height: 8),
+                    // New FIXORA Brand Emblem & Wordmark
+                    const Center(
+                      child: Padding(
+                        padding: EdgeInsets.only(bottom: 20),
+                        child: FixoraBrandLogo(
+                          size: 88,
+                          showGlow: true,
+                          showWordmark: true,
                         ),
                       ),
                     ),

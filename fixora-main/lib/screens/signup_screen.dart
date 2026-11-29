@@ -3,6 +3,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../services/auth_service.dart';
 import '../providers/app_state.dart';
 import '../widgets/neumorphic_button.dart';
+import '../widgets/fixora_brand_logo.dart';
 import '../utils/page_transitions.dart';
 import 'login_screen.dart';
 class SignupScreen extends StatefulWidget {
@@ -237,6 +238,10 @@ class _SignupScreenState extends State<SignupScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  const Center(
+                    child: FixoraBrandLogo(size: 64, showGlow: true),
+                  ),
+                  const SizedBox(height: 14),
                   Text(
                     'Create an Account',
                     textAlign: TextAlign.center,

@@ -1,18 +1,13 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
-import 'package:video_player/video_player.dart';
+import 'package:flutter/services.dart';
 import '../../services/auth_service.dart';
+import '../../widgets/fixora_logo.dart';
 
-/// FIXORA Fullscreen Video Splash Screen
-///
-/// Features:
-/// 1. Plays the FIXORA branding video (assets/videos/fixora_video.mp4) fullscreen
-///    maintaining original aspect ratio without stretching or distortion.
-/// 2. Plays automatically once without looping.
-/// 3. No static logo, text, or progress bars are shown before or during the video.
-/// 4. Once the video finishes playing completely, automatically navigates
-///    directly to the FIXORA Expert Home screen (/home or /customer_home).
-/// 5. Properly handles lifecycle, controller disposal, and prevents duplicate navigation.
+/// Custom-designed FIXORA EXPERT Service Provider Splash Screen.
+/// Visually unified with the Customer App brand system while honoring the
+/// Provider Partner Midnight Teal (#052125) and Copper Gold (#F2B66D) identity.
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
 
@@ -21,118 +16,321 @@ class SplashScreen extends StatefulWidget {
 }
 
 class _SplashScreenState extends State<SplashScreen>
-    with WidgetsBindingObserver {
-  VideoPlayerController? _videoController;
-  bool _isInitialized = false;
+    with TickerProviderStateMixin {
+  late final AnimationController _entranceController;
+  late final AnimationController _orbitController;
+  late final Animation<double> _logoScale;
+  late final Animation<double> _logoOpacity;
+  late final Animation<double> _textFade;
+  late final Animation<double> _progressAnim;
+
   bool _isNavigated = false;
   late final Future<bool> _authCheckFuture;
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addObserver(this);
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     _authCheckFuture = AuthService.isSessionValid();
-    _initVideoPlayer();
-  }
 
-  Future<void> _initVideoPlayer() async {
-    try {
-      final controller =
-          VideoPlayerController.asset('assets/videos/fixora_video.mp4');
-      _videoController = controller;
+    _entranceController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 2200),
+    );
 
-      await controller.initialize();
-      if (!mounted || _isNavigated) {
-        controller.dispose();
-        return;
-      }
+    _orbitController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 4200),
+    )..repeat();
 
-      setState(() {
-        _isInitialized = true;
-      });
+    _logoScale = TweenSequence<double>([
+      TweenSequenceItem(
+        tween: Tween(begin: 0.78, end: 1.04)
+            .chain(CurveTween(curve: Curves.easeOutBack)),
+        weight: 55,
+      ),
+      TweenSequenceItem(
+        tween: Tween(begin: 1.04, end: 1.0)
+            .chain(CurveTween(curve: Curves.easeInOut)),
+        weight: 45,
+      ),
+    ]).animate(CurvedAnimation(
+      parent: _entranceController,
+      curve: const Interval(0.0, 0.55),
+    ));
 
-      controller.setLooping(false);
-      controller.addListener(_videoListener);
-      await controller.play();
-    } catch (e) {
-      debugPrint('[SplashScreen] Video playback fallback: $e');
-      _navigateNext();
-    }
-  }
+    _logoOpacity = CurvedAnimation(
+      parent: _entranceController,
+      curve: const Interval(0.0, 0.35, curve: Curves.easeOut),
+    );
 
-  void _videoListener() {
-    if (!mounted || _isNavigated || _videoController == null) return;
+    _textFade = CurvedAnimation(
+      parent: _entranceController,
+      curve: const Interval(0.28, 0.72, curve: Curves.easeOutCubic),
+    );
 
-    final controller = _videoController!;
-    final position = controller.value.position;
-    final duration = controller.value.duration;
+    _progressAnim = CurvedAnimation(
+      parent: _entranceController,
+      curve: const Interval(0.15, 0.98, curve: Curves.easeInOut),
+    );
 
-    // Navigate only after the complete video has finished playing
-    if (duration > Duration.zero &&
-        (controller.value.isCompleted || position >= duration)) {
-      _navigateNext();
-    }
+    _entranceController.forward();
+    Timer(const Duration(milliseconds: 2600), _navigateNext);
   }
 
   Future<void> _navigateNext() async {
     if (_isNavigated || !mounted) return;
     _isNavigated = true;
 
-    _videoController?.removeListener(_videoListener);
-    _videoController?.pause();
+    bool isValid = false;
+    try {
+      isValid =
+          await _authCheckFuture.timeout(const Duration(seconds: 3));
+    } catch (e) {
+      debugPrint('[ProviderSplash] Session check fallback: $e');
+    }
 
-    // Verify background session status
-    final isValid = await _authCheckFuture;
     if (!mounted) return;
-
-    // Navigate to FIXORA Expert Home screen (/home) if authenticated, else /login
     final targetRoute = isValid ? '/home' : '/login';
-    debugPrint('[SplashScreen] Video completed. Navigating to $targetRoute.');
     Navigator.of(context).pushReplacementNamed(targetRoute);
   }
 
   @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (!_isInitialized || _videoController == null) return;
-
-    if (state == AppLifecycleState.paused) {
-      _videoController?.pause();
-    } else if (state == AppLifecycleState.resumed && !_isNavigated) {
-      _videoController?.play();
-    }
-  }
-
-  @override
   void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    _videoController?.removeListener(_videoListener);
-    _videoController?.dispose();
-    _videoController = null;
+    _entranceController.dispose();
+    _orbitController.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor:
-          const Color(0xFF0F1E22), // Matches video background perfectly
-      body: SizedBox.expand(
-        child: _isInitialized && _videoController != null
-            ? FittedBox(
-                fit: BoxFit.cover,
-                child: SizedBox(
-                  width: _videoController!.value.size.width > 0
-                      ? _videoController!.value.size.width
-                      : 1080,
-                  height: _videoController!.value.size.height > 0
-                      ? _videoController!.value.size.height
-                      : 1920,
-                  child: VideoPlayer(_videoController!),
+      backgroundColor: const Color(0xFF052125),
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          // Deep Midnight Teal Radial Backdrop matching native launch background
+          Container(
+            decoration: const BoxDecoration(
+              gradient: RadialGradient(
+                center: Alignment(0.0, -0.15),
+                radius: 1.08,
+                colors: [
+                  Color(0xFF0A343A),
+                  Color(0xFF052125),
+                  Color(0xFF031417),
+                ],
+                stops: [0.0, 0.62, 1.0],
+              ),
+            ),
+          ),
+
+          // Precision Engineering Orbit & Teal Circuit Rings
+          AnimatedBuilder(
+            animation: _orbitController,
+            builder: (context, _) {
+              return CustomPaint(
+                painter: _ProviderSplashHudPainter(
+                  progress: _orbitController.value,
                 ),
-              )
-            : const SizedBox
-                .expand(), // Clean dark background while initializing - zero static logo or loading bar
+              );
+            },
+          ),
+
+          // Main Center Brand Lockup
+          SafeArea(
+            child: Column(
+              children: [
+                const Spacer(flex: 3),
+
+                AnimatedBuilder(
+                  animation: _entranceController,
+                  builder: (context, _) {
+                    return FadeTransition(
+                      opacity: _logoOpacity,
+                      child: Transform.scale(
+                        scale: _logoScale.value,
+                        child: const FixoraLogo(
+                          size: 132,
+                          withGlow: true,
+                          withBorder: false,
+                        ),
+                      ),
+                    );
+                  },
+                ),
+
+                const SizedBox(height: 26),
+
+                AnimatedBuilder(
+                  animation: _textFade,
+                  builder: (context, _) {
+                    return Opacity(
+                      opacity: _textFade.value,
+                      child: Transform.translate(
+                        offset: Offset(0, 18 * (1 - _textFade.value)),
+                        child: Column(
+                          children: [
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.center,
+                              children: [
+                                ShaderMask(
+                                  shaderCallback: (bounds) =>
+                                      const LinearGradient(
+                                    colors: [
+                                      Color(0xFFFFF1DC),
+                                      Color(0xFFF2B66D),
+                                      Color(0xFFC77A3B),
+                                    ],
+                                    begin: Alignment.topLeft,
+                                    end: Alignment.bottomRight,
+                                  ).createShader(bounds),
+                                  child: const Text(
+                                    'FIXORA',
+                                    style: TextStyle(
+                                      fontSize: 36,
+                                      fontWeight: FontWeight.w900,
+                                      letterSpacing: 7,
+                                      color: Colors.white,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 10),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                                vertical: 6,
+                              ),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFC77A3B)
+                                    .withValues(alpha: 0.14),
+                                borderRadius: BorderRadius.circular(24),
+                                border: Border.all(
+                                  color: const Color(0xFFF2B66D)
+                                      .withValues(alpha: 0.45),
+                                ),
+                              ),
+                              child: const Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.verified_rounded,
+                                    color: Color(0xFF14B8A6),
+                                    size: 14,
+                                  ),
+                                  SizedBox(width: 7),
+                                  Text(
+                                    'EXPERT  •  PARTNER CONSOLE',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w700,
+                                      letterSpacing: 2.0,
+                                      color: Color(0xFFFFF1DC),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
+
+                const Spacer(flex: 2),
+
+                // Operational Progress Indicator
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 48.0),
+                  child: AnimatedBuilder(
+                    animation: _progressAnim,
+                    builder: (context, _) {
+                      return Column(
+                        children: [
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(4),
+                            child: LinearProgressIndicator(
+                              value: _progressAnim.value,
+                              minHeight: 3.5,
+                              backgroundColor:
+                                  Colors.white.withValues(alpha: 0.10),
+                              valueColor: const AlwaysStoppedAnimation<Color>(
+                                Color(0xFFF2B66D),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+                          const Text(
+                            'AI Dispatch & Diagnostics Console',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w500,
+                              letterSpacing: 0.6,
+                              color: Color(0xFFB8C5C5),
+                            ),
+                          ),
+                        ],
+                      );
+                    },
+                  ),
+                ),
+                const SizedBox(height: 32),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
+}
+
+class _ProviderSplashHudPainter extends CustomPainter {
+  final double progress;
+
+  _ProviderSplashHudPainter({required this.progress});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height * 0.42);
+
+    // Outer technical blueprint ring
+    final ringPaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.0
+      ..color = const Color(0xFF14B8A6).withValues(alpha: 0.12);
+
+    canvas.drawCircle(center, size.width * 0.30, ringPaint);
+    canvas.drawCircle(
+      center,
+      size.width * 0.42,
+      ringPaint..color = const Color(0xFFC77A3B).withValues(alpha: 0.08),
+    );
+
+    // Segmented rotating calibration arcs
+    final arcPaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.0
+      ..strokeCap = StrokeCap.round
+      ..color = const Color(0xFFF2B66D).withValues(alpha: 0.28);
+
+    final innerRect = Rect.fromCircle(center: center, radius: size.width * 0.25);
+    final angle = progress * 2 * math.pi;
+
+    canvas.drawArc(innerRect, angle, math.pi * 0.35, false, arcPaint);
+    canvas.drawArc(
+      innerRect,
+      angle + math.pi,
+      math.pi * 0.35,
+      false,
+      arcPaint..color = const Color(0xFF14B8A6).withValues(alpha: 0.30),
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _ProviderSplashHudPainter oldDelegate) =>
+      oldDelegate.progress != progress;
 }

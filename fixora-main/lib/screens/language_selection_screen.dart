@@ -61,34 +61,45 @@ class _LanguageSelectionScreenState extends State<LanguageSelectionScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF1E140F), // Black and brown mix background
+      backgroundColor: const Color(0xFF0C1015),
       body: Stack(
         children: [
-          // Theme Background Color is inherited
-
-          // Centered Logo Image
-          Positioned.fill(
-            child: Center(
-              child: Padding(
-                padding: const EdgeInsets.all(32.0),
-                child: Image.asset(
-                  'assets/images/image.png',
-                  fit: BoxFit.contain,
-                ),
+          // Clean Obsidian Ambient Gradient Backdrop
+          Container(
+            decoration: const BoxDecoration(
+              gradient: RadialGradient(
+                center: Alignment(0.0, -0.6),
+                radius: 1.2,
+                colors: [
+                  Color(0xFF17202D),
+                  Color(0xFF0C1015),
+                ],
               ),
             ),
           ),
 
-          // Background subtle design circles
+          // Subtle ambient glow accent
           Positioned(
-            top: -100,
-            right: -100,
+            top: -120,
+            right: -80,
             child: Container(
-              width: 3000,
-              height: 3000,
+              width: 320,
+              height: 320,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: const Color(0xFF00E5FF).withValues(alpha: 0.03),
+                color: const Color(0xFF00E5FF).withValues(alpha: 0.04),
+              ),
+            ),
+          ),
+          Positioned(
+            bottom: -100,
+            left: -80,
+            child: Container(
+              width: 280,
+              height: 280,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: const Color(0xFFFF5A00).withValues(alpha: 0.04),
               ),
             ),
           ),

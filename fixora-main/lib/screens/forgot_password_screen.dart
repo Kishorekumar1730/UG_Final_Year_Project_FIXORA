@@ -3,6 +3,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../providers/app_state.dart';
 import '../utils/translations.dart';
+import '../widgets/fixora_brand_logo.dart';
 import '../widgets/neumorphic_button.dart';
 import '../services/auth_service.dart';
 
@@ -72,11 +73,17 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
       ),
       body: Stack(
         children: [
-          // Background Image
-          Positioned.fill(
-            child: Image.asset(
-              'assets/images/language_bg.png',
-              fit: BoxFit.cover,
+          // Clean Obsidian Ambient Gradient Backdrop
+          Container(
+            decoration: const BoxDecoration(
+              gradient: RadialGradient(
+                center: Alignment(0.0, -0.5),
+                radius: 1.15,
+                colors: [
+                  Color(0xFF17202D),
+                  Color(0xFF0C1015),
+                ],
+              ),
             ),
           ),
           SafeArea(
@@ -85,7 +92,11 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const SizedBox(height: 40),
+                  const SizedBox(height: 16),
+                  const Center(
+                    child: FixoraBrandLogo(size: 72, showGlow: true),
+                  ),
+                  const SizedBox(height: 24),
                   Text(
                     Translations.getText(context, 'forgot_password'),
                     textAlign: TextAlign.center,

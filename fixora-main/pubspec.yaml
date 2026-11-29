@@ -68,7 +68,7 @@ dev_dependencies:
 flutter_launcher_icons:
   android: "launcher_icon"
   ios: true
-  image_path: "assets/images/fixora.png"
+  image_path: "assets/images/fixora_logo.png"
   remove_alpha_ios: true
 
 # For information on the generic Dart part of this file, see the
@@ -83,12 +83,8 @@ flutter:
   uses-material-design: true
 
   assets:
-    - assets/images/fixora.png
-    - assets/images/splash.mp4
-    # - assets/images/fixora_bg.png
-    # - assets/images/language_bg.png  
-    - assets/images/image.png
-    - assets/images/selectid.mp4
+    - assets/images/fixora_logo.png
+    - assets/images/fixora_emblem.png
     - assets/images/3d_icons/
     - assets/images/appliances/
     - assets/images/vehicles/

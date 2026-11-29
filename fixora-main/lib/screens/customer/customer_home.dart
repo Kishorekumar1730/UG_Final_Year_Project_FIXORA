@@ -135,8 +135,21 @@ class _CustomerHomeState extends State<CustomerHome> {
                           });
                         },
                         child: Container(
-                          padding: const EdgeInsets.only(right: 16.0),
-                          child: const Icon(Icons.menu_rounded, color: Colors.white, size: 32),
+                          margin: const EdgeInsets.only(right: 12.0),
+                          padding: const EdgeInsets.all(6.0),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF151A22),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: const Color(0xFFFF5A00).withValues(alpha: 0.35),
+                            ),
+                          ),
+                          child: Image.asset(
+                            'assets/images/fixora_emblem.png',
+                            width: 28,
+                            height: 28,
+                            fit: BoxFit.contain,
+                          ),
                         ),
                       ),
                       Expanded(

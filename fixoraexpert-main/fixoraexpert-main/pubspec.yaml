@@ -31,14 +31,3 @@ flutter:
   assets:
     - assets/images/
     - assets/images/problems/
-    - assets/images/problems/socket_spark_burn.jpg
-    - assets/images/problems/ac_clogged_filter.jpg
-    - assets/images/problems/pipe_leak_valve.jpg
-    - assets/images/problems/washing_machine_problem.jpg
-    - assets/images/problems/inverter_battery.jpg
-    - assets/images/problems/ac_water_leak.jpg
-    - assets/images/problems/commercial_panel.jpg
-    - assets/images/problems/water_tank_pipe.jpg
-    - assets/images/fixora_rider_transparent.png
-    - assets/videos/
-    - assets/videos/fixora_video.mp4
