@@ -61,6 +61,16 @@ class Booking(Base, TimestampMixin):
         "MatchingRequest", back_populates="booking", cascade="all, delete-orphan"
     )
 
+    @property
+    def customer_name(self) -> Optional[str]:
+        """Convenience accessor for customer full name in serialization."""
+        return self.customer.full_name if self.customer else None
+
+    @property
+    def customer_phone(self) -> Optional[str]:
+        """Convenience accessor for customer phone number in serialization."""
+        return self.customer.phone_number if self.customer else None
+
     def __repr__(self) -> str:
         return f"<Booking ref='{self.booking_reference}' status='{self.status}' price={self.final_price}>"
 

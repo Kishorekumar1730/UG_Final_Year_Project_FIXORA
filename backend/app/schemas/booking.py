@@ -24,12 +24,14 @@ class BookingCreateRequest(BaseModel):
     @classmethod
     def alias_coordinates(cls, data: Any) -> Any:
         if isinstance(data, dict):
-            if "service_latitude" not in data and "latitude" in data:
-                data["service_latitude"] = data["latitude"]
-            if "service_longitude" not in data and "longitude" in data:
-                data["service_longitude"] = data["longitude"]
-            if "service_item_id" not in data and "service_id" in data:
-                data["service_item_id"] = data["service_id"]
+            d = dict(data)
+            if (d.get("service_latitude") is None) and ("latitude" in d):
+                d["service_latitude"] = d["latitude"]
+            if (d.get("service_longitude") is None) and ("longitude" in d):
+                d["service_longitude"] = d["longitude"]
+            if (d.get("service_item_id") is None) and ("service_id" in d):
+                d["service_item_id"] = d["service_id"]
+            return d
         return data
 
 
@@ -71,6 +73,20 @@ class BookingResponse(BaseModel):
     status_history: List[BookingStatusHistoryResponse] = []
 
     model_config = ConfigDict(from_attributes=True)
+
+    @model_validator(mode="before")
+    @classmethod
+    def populate_customer_info(cls, data: Any) -> Any:
+        if isinstance(data, dict):
+            d = dict(data)
+            customer = d.get("customer")
+            if isinstance(customer, dict):
+                if not d.get("customer_name"):
+                    d["customer_name"] = customer.get("full_name")
+                if not d.get("customer_phone"):
+                    d["customer_phone"] = customer.get("phone_number")
+            return d
+        return data
 
 
 class BookingCancelRequest(BaseModel):

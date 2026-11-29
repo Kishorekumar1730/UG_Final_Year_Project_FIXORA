@@ -18,16 +18,18 @@ class MatchingRequestCreate(BaseModel):
     @classmethod
     def alias_matching_inputs(cls, data: Any) -> Any:
         if isinstance(data, dict):
-            if "customer_latitude" not in data and "customer_lat" in data:
-                data["customer_latitude"] = data["customer_lat"]
-            if "customer_longitude" not in data and "customer_lon" in data:
-                data["customer_longitude"] = data["customer_lon"]
-            if "service_item_id" not in data and "service_id" in data:
-                data["service_item_id"] = data["service_id"]
-            if "max_distance_km" not in data and "max_radius_km" in data:
-                data["max_distance_km"] = data["max_radius_km"]
-            if "limit" not in data and "top_k" in data:
-                data["limit"] = data["top_k"]
+            d = dict(data)
+            if (d.get("customer_latitude") is None) and ("customer_lat" in d):
+                d["customer_latitude"] = d["customer_lat"]
+            if (d.get("customer_longitude") is None) and ("customer_lon" in d):
+                d["customer_longitude"] = d["customer_lon"]
+            if (d.get("service_item_id") is None) and ("service_id" in d):
+                d["service_item_id"] = d["service_id"]
+            if (d.get("max_distance_km") is None) and ("max_radius_km" in d):
+                d["max_distance_km"] = d["max_radius_km"]
+            if (d.get("limit") is None) and ("top_k" in d):
+                d["limit"] = d["top_k"]
+            return d
         return data
 
 

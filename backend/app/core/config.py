@@ -1,7 +1,14 @@
 import os
 from typing import List, Union
-from pydantic import AnyHttpUrl, field_validator
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# Base directory paths for cross-platform portability
+_CURRENT_DIR = os.path.dirname(os.path.abspath(__file__))
+_BACKEND_DIR = os.path.abspath(os.path.join(_CURRENT_DIR, "../.."))
+_WORKSPACE_ROOT = os.path.abspath(os.path.join(_BACKEND_DIR, ".."))
+_DEFAULT_UPLOADS = os.path.join(_BACKEND_DIR, "uploads")
+_DEFAULT_ML_MODEL = os.path.join(_WORKSPACE_ROOT, "ml", "models", "matching_model.joblib")
 
 
 class Settings(BaseSettings):
@@ -59,14 +66,15 @@ class Settings(BaseSettings):
             "http://10.0.2.2:8000",
         ]
         
-    # Storage & Uploads
-    STATIC_UPLOADS_DIR: str = r"D:\Final_Year_Project_Build\backend\uploads"
-    ML_MODEL_PATH: str = r"D:\Final_Year_Project_Build\ml\models\matching_model.joblib"
+    # Storage & Uploads (dynamically resolved to project root)
+    STATIC_UPLOADS_DIR: str = _DEFAULT_UPLOADS
+    ML_MODEL_PATH: str = _DEFAULT_ML_MODEL
     
     model_config = SettingsConfigDict(
         env_file=(
-            os.path.abspath(os.path.join(os.path.dirname(__file__), "../../.env")),
-            ".env"
+            os.path.join(_BACKEND_DIR, ".env"),
+            os.path.join(_WORKSPACE_ROOT, ".env"),
+            ".env",
         ),
         env_file_encoding="utf-8",
         case_sensitive=True,

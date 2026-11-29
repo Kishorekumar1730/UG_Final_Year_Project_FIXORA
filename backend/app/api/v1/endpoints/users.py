@@ -105,11 +105,13 @@ def update_provider_profile_endpoint(
 )
 def read_current_user_profile(
     current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
 ):
+    user = get_user_by_id(db, current_user.id)
     return StandardResponse(
         success=True,
         message="Current user profile retrieved successfully.",
-        data=UserResponse.model_validate(current_user),
+        data=UserResponse.model_validate(user),
     )
 
 
