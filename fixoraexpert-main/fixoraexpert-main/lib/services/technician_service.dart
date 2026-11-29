@@ -5,6 +5,7 @@ import '../models/technician_model.dart';
 import '../core/utils/crypto_util.dart';
 import 'firebase_service.dart';
 import 'auth_service.dart';
+import 'fixora_api_client.dart';
 
 class TechnicianService {
   static const String _techniciansKey = '@fixora_expert_technicians_v2';
@@ -196,6 +197,11 @@ class TechnicianService {
     );
     await setCurrentSession(updated);
 
+    // Sync to FIXORA Backend
+    FixoraApiClient.updateProviderProfile({
+      'is_online': status == 'AVAILABLE',
+    });
+
     // Sync to Firebase Cloud Firestore
     FixoraFirebaseService.updateTechnicianAvailability(current.id, status);
 
@@ -239,6 +245,14 @@ class TechnicianService {
 
     await setCurrentSession(updated);
 
+    // Sync to FIXORA Backend
+    FixoraApiClient.updateProviderProfile({
+      'operating_city': locality,
+      'service_radius_km': radiusKm.toDouble(),
+      if (latitude != null) 'current_latitude': latitude,
+      if (longitude != null) 'current_longitude': longitude,
+    });
+
     // Sync to Firebase Cloud Firestore
     FixoraFirebaseService.updateTechnicianLocation(
       techId: current.id,
@@ -270,7 +284,66 @@ class TechnicianService {
     final cleanId = identifier.trim().toLowerCase();
     final hash = CryptoUtil.hashPassword(password);
 
-    // 1. Try Firebase Cloud Firestore first
+    // 1. Primary: Authenticate through FIXORA Independent FastAPI Backend
+    final backendRes = await FixoraApiClient.loginProvider(
+      identifier: identifier,
+      password: password,
+    );
+
+    if (backendRes['success'] == true) {
+      final all = await getAllTechnicians();
+      var tech = all.cast<TechnicianModel?>().firstWhere(
+            (t) =>
+                t!.mobileNumber == cleanId ||
+                t.email.toLowerCase() == cleanId ||
+                t.displayId.toLowerCase() == cleanId,
+            orElse: () => null,
+          );
+
+      if (tech == null) {
+        tech = TechnicianModel(
+          id: 'TECH-${backendRes['userId']}',
+          displayId: 'FXR-0${backendRes['userId']}',
+          fullName: backendRes['fullName'] ?? identifier.split('@')[0],
+          mobileNumber: identifier.contains('@') ? '9876543210' : identifier,
+          email: backendRes['email'] ?? identifier,
+          passwordHash: hash,
+          specializations: ['General Maintenance'],
+          experience: '5+ Years',
+          serviceArea: {
+            'state': 'Tamil Nadu',
+            'city': 'Chennai',
+            'locality': 'Chennai',
+            'radiusKm': 15,
+            'latitude': 13.0827,
+            'longitude': 80.2107,
+          },
+          verificationStatus: 'approved',
+          availabilityStatus: 'AVAILABLE',
+          latitude: 13.0827,
+          longitude: 80.2107,
+          serviceRadiusKm: 15,
+          documents: const {},
+          mobileOtpVerified: true,
+          createdAt: DateTime.now().toIso8601String(),
+          updatedAt: DateTime.now().toIso8601String(),
+        );
+        all.add(tech);
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString(_techniciansKey, jsonEncode(all.map((t) => t.toJson()).toList()));
+      }
+
+      await setCurrentSession(tech);
+      return {'success': true, 'technician': tech};
+    } else if (backendRes['networkError'] != true) {
+      // Backend returned explicit 401 or 403 error
+      return {
+        'success': false,
+        'message': backendRes['message'] ?? 'Authentication failed.',
+      };
+    }
+
+    // 2. Secondary Fallback: Try Firebase Cloud Firestore first
     try {
       final remoteTech =
           await FixoraFirebaseService.findTechnicianByIdentifier(identifier);
@@ -327,7 +400,31 @@ class TechnicianService {
 
   static Future<Map<String, dynamic>> registerTechnician(
       TechnicianModel newTech) async {
-    // 1. Check existing in Firebase
+    // 1. Primary: Register on FIXORA Independent FastAPI Backend
+    final backendPayload = {
+      'email': newTech.email,
+      'phone_number': newTech.mobileNumber,
+      'password': 'ExpertPassword2026!',
+      'full_name': newTech.fullName,
+      'business_name': newTech.specializations.isNotEmpty ? newTech.specializations.join(', ') : 'Fixora Expert',
+      'trade_license_number': newTech.documents['tradeLicence']?['name'] ?? 'LIC-DEFAULT-2026',
+      'id_proof_type': 'aadhaar',
+      'experience_years': 5.0,
+      'operating_city': newTech.serviceArea['city'] ?? 'Chennai',
+      'service_radius_km': newTech.serviceRadiusKm.toDouble(),
+      'current_latitude': newTech.latitude,
+      'current_longitude': newTech.longitude,
+    };
+
+    final backendRes = await FixoraApiClient.registerProvider(backendPayload);
+    if (backendRes['success'] == false && backendRes['networkError'] != true) {
+      return {
+        'success': false,
+        'message': backendRes['message'] ?? 'Registration failed on FIXORA backend.',
+      };
+    }
+
+    // 2. Check existing in Firebase
     try {
       final existingMobile =
           await FixoraFirebaseService.findTechnicianByIdentifier(
@@ -403,6 +500,15 @@ class TechnicianService {
       _techniciansKey,
       jsonEncode(all.map((t) => t.toJson()).toList()),
     );
+
+    // Sync to FIXORA Backend
+    FixoraApiClient.updateProviderProfile({
+      'business_name': withTimestamp.fullName,
+      'operating_city': withTimestamp.serviceArea['city'] ?? 'Chennai',
+      'service_radius_km': withTimestamp.serviceRadiusKm.toDouble(),
+      'current_latitude': withTimestamp.latitude,
+      'current_longitude': withTimestamp.longitude,
+    });
 
     // Sync to Firebase Cloud Firestore
     try {

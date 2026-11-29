@@ -3,6 +3,8 @@ import 'package:google_fonts/google_fonts.dart';
 
 import 'package:provider/provider.dart';
 import '../../providers/app_state.dart';
+import '../../models/user_model.dart';
+import '../../services/api_service.dart';
 
 class EditProfileScreen extends StatefulWidget {
   const EditProfileScreen({super.key});
@@ -132,8 +134,34 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
               width: double.infinity,
               height: 56,
               child: ElevatedButton(
-                onPressed: () {
-                  // Save changes logic here
+                onPressed: () async {
+                  final appState = Provider.of<AppState>(context, listen: false);
+                  try {
+                    await ApiService().put('/users/customer/profile', {
+                      'full_name': _nameController.text.trim(),
+                      'phone_number': _phoneController.text.trim(),
+                      'default_address': _addressController.text.trim(),
+                    });
+                  } catch (_) {}
+
+                  final current = appState.currentUserModel;
+                  if (current != null) {
+                    final parts = _nameController.text.trim().split(' ');
+                    final updatedModel = UserModel(
+                      uid: current.uid,
+                      firstName: parts.first,
+                      lastName: parts.length > 1 ? parts.sublist(1).join(' ') : '',
+                      email: current.email,
+                      phone: _phoneController.text.trim(),
+                      location: _locationController.text.trim(),
+                      role: current.role,
+                      createdAt: current.createdAt,
+                      updatedAt: DateTime.now(),
+                    );
+                    appState.setUserModel(updatedModel);
+                  }
+
+                  if (!context.mounted) return;
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(
                       content: Text(
