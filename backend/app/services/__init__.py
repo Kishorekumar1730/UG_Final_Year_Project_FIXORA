@@ -23,6 +23,19 @@ from app.services.booking_service import (
     get_booking_by_ref_or_id,
     cancel_booking,
 )
+from app.services.provider_fulfillment_service import (
+    calculate_haversine_distance,
+    update_provider_availability,
+    update_provider_service_area,
+    list_available_job_requests,
+    get_provider_booking_detail,
+    accept_booking_atomic,
+    decline_booking,
+    update_booking_status,
+    complete_booking,
+    list_provider_assigned_bookings,
+    get_provider_dashboard_metrics,
+)
 
 __all__ = [
     "register_customer",
@@ -41,4 +54,15 @@ __all__ = [
     "get_customer_bookings",
     "get_booking_by_ref_or_id",
     "cancel_booking",
+    "calculate_haversine_distance",
+    "update_provider_availability",
+    "update_provider_service_area",
+    "list_available_job_requests",
+    "get_provider_booking_detail",
+    "accept_booking_atomic",
+    "decline_booking",
+    "update_booking_status",
+    "complete_booking",
+    "list_provider_assigned_bookings",
+    "get_provider_dashboard_metrics",
 ]

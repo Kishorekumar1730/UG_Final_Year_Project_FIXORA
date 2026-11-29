@@ -198,6 +198,7 @@ class TechnicianService {
     await setCurrentSession(updated);
 
     // Sync to FIXORA Backend
+    FixoraApiClient.setAvailability(status == 'AVAILABLE');
     FixoraApiClient.updateProviderProfile({
       'is_online': status == 'AVAILABLE',
     });
@@ -246,6 +247,12 @@ class TechnicianService {
     await setCurrentSession(updated);
 
     // Sync to FIXORA Backend
+    FixoraApiClient.updateServiceArea(
+      locality: locality,
+      radiusKm: radiusKm,
+      latitude: latitude,
+      longitude: longitude,
+    );
     FixoraApiClient.updateProviderProfile({
       'operating_city': locality,
       'service_radius_km': radiusKm.toDouble(),

@@ -793,8 +793,10 @@ class AppState extends ChangeNotifier {
 
           BookingStatus bStatus = BookingStatus.findingProvider;
           final statusStr = (item['status'] as String? ?? 'requested').toLowerCase();
-          if (statusStr == 'assigned' || statusStr == 'accepted') {
+          if (statusStr == 'assigned' || statusStr == 'accepted' || statusStr == 'on_the_way') {
             bStatus = BookingStatus.providerAssigned;
+          } else if (statusStr == 'arrived') {
+            bStatus = BookingStatus.arrived;
           } else if (statusStr == 'in_progress') {
             bStatus = BookingStatus.inProgress;
           } else if (statusStr == 'completed' || statusStr == 'cancelled') {

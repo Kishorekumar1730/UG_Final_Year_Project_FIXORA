@@ -1,5 +1,4 @@
 import 'dart:math' as math;
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import '../../core/constants/colors.dart';
 import '../../models/job_request_model.dart';
