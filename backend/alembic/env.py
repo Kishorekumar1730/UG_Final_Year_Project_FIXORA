@@ -11,9 +11,8 @@ from alembic import context
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
 from app.core.config import settings
-from app.models.base import Base
-# Import all entity models so metadata is complete
-from app.models.user import User
+# Import Base from app.models which imports all entity models so metadata is complete
+from app.models import Base
 
 # Alembic Config object
 config = context.config
