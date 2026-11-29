@@ -26,6 +26,7 @@ if __name__ == "__main__":
     print(f"  Directory: {BACKEND_DIR}")
     print(f"  URL:       http://{settings.BACKEND_HOST}:{settings.BACKEND_PORT}")
     print(f"  Docs:      http://localhost:{settings.BACKEND_PORT}/docs")
+    print(f"  Emulator:  http://10.0.2.2:{settings.BACKEND_PORT}")
     print("=" * 60)
 
     uvicorn.run(
