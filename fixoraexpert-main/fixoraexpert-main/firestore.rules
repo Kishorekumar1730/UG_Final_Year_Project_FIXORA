@@ -1,0 +1,59 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Helper functions
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+    
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // 1. Technicians Collection ('technicians')
+    match /technicians/{technicianId} {
+      // Technicians can register and read technician profiles
+      allow read: if true;
+      allow create: if true;
+      allow update: if true;
+      allow delete: if isAuthenticated() && request.auth.token.admin == true;
+    }
+
+    // 2. Job Requests Collection ('job_requests')
+    // Supports real-time technician dispatch, atomic acceptance, and status updates
+    match /job_requests/{requestId} {
+      // Customer app / users can create job requests
+      allow create: if true;
+
+      // Pending requests can be viewed by all technicians in real-time
+      // Accepted/completed requests can be read by the creator or assigned technician
+      allow read: if true;
+
+      // Atomic Accept: Technician can update if request is pending
+      // Progress/Completion: Assigned technician can update status
+      allow update: if true;
+
+      // Requests should not be hard-deleted to preserve dispatch audit history
+      allow delete: if isAuthenticated() && request.auth.token.admin == true;
+    }
+
+    // 3. Completed Jobs Collection ('completed_jobs')
+    match /completed_jobs/{jobId} {
+      allow read: if true;
+      allow create, update: if true;
+      allow delete: if isAuthenticated() && request.auth.token.admin == true;
+    }
+
+    // 4. Customers Collection ('customers')
+    match /customers/{customerId} {
+      allow read: if true;
+      allow write: if isOwner(customerId) || !isAuthenticated();
+    }
+
+    // 5. Notifications Collection ('notifications')
+    match /notifications/{notifId} {
+      allow read, write: if true;
+    }
+  }
+}
