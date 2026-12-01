@@ -67,25 +67,35 @@ def get_readiness(response: Response) -> ReadinessResponse:
     """
     db_check = check_database_connection()
     uploads_ready = os.path.exists(settings.STATIC_UPLOADS_DIR)
-    
+    ml_ready = os.path.exists(settings.ML_MODEL_PATH)
+
     is_ready = db_check.get("connected", False) and uploads_ready
     if not is_ready:
         response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
-        
+
     services = {
         "api_gateway": {
             "status": "ready",
-            "environment": settings.ENVIRONMENT
+            "environment": settings.ENVIRONMENT,
+        },
+        "configuration": {
+            "status": "loaded",
+            "environment": settings.ENVIRONMENT,
+            "api_prefix": settings.API_V1_PREFIX,
         },
         "database": {
             "status": "ready" if db_check.get("connected") else "unready",
             "dialect": db_check.get("database_dialect"),
-            "latency_ms": db_check.get("latency_ms")
+            "latency_ms": db_check.get("latency_ms"),
         },
         "storage": {
             "status": "ready" if uploads_ready else "unready",
-            "path": settings.STATIC_UPLOADS_DIR
-        }
+            "path": os.path.basename(settings.STATIC_UPLOADS_DIR) or "uploads",
+        },
+        "ml_artifact": {
+            "status": "ready" if ml_ready else "missing",
+            "artifact": os.path.basename(settings.ML_MODEL_PATH),
+        },
     }
     
     return ReadinessResponse(

@@ -31,6 +31,7 @@ class UserModel {
       case 'customer':
         return UserRole.customer;
       case 'provider':
+      case 'service_provider':
       case 'technician':
         return UserRole.provider;
       default:
@@ -49,7 +50,7 @@ class UserModel {
     }
   }
 
-  // Convert UserModel to Map for Firestore write
+  // Convert UserModel to Map for JSON serialization
   Map<String, dynamic> toMap() {
     return {
       'uid': uid,
@@ -64,7 +65,7 @@ class UserModel {
     };
   }
 
-  // Factory constructor from Firestore DocumentSnapshot / Map
+  // Factory constructor from Map / JSON
   factory UserModel.fromMap(Map<String, dynamic> map, String docId) {
     DateTime? parseDate(dynamic date) {
       if (date is int) return DateTime.fromMillisecondsSinceEpoch(date);

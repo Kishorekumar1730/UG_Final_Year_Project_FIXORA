@@ -5,7 +5,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/sos_model.dart';
 import '../models/job_request_model.dart';
 import 'technician_service.dart';
-import 'firebase_service.dart';
 
 class EmergencyHelpline {
   final String title;
@@ -178,18 +177,7 @@ class SosService {
       debugPrint('[SosService] Cache alert error: $e');
     }
 
-    // Attempt to broadcast to Cloud Firestore
-    try {
-      await FixoraFirebaseService.firestore
-          .collection(colEmergencyAlerts)
-          .doc(alertId)
-          .set(alert.toMap());
-      debugPrint('[SosService] Broadcasted SOS to Firestore: $alertId');
-    } catch (e) {
-      debugPrint(
-          '[SosService] Firestore push error (operating with offline/local alert): $e');
-    }
-
+    // Remote SOS dispatch endpoint isolated from external Firebase Firestore (Phase-II integration).
     return alert;
   }
 
@@ -198,11 +186,6 @@ class SosService {
     final current = activeAlertNotifier.value;
     if (current == null) return;
 
-    final resolved = current.copyWith(
-      status: 'RESOLVED',
-      notes: resolutionNotes ?? 'Marked safe by technician',
-    );
-
     activeAlertNotifier.value = null;
 
     try {
@@ -210,20 +193,6 @@ class SosService {
       await prefs.remove(_activeAlertKey);
     } catch (e) {
       debugPrint('[SosService] Clear alert cache error: $e');
-    }
-
-    try {
-      await FixoraFirebaseService.firestore
-          .collection(colEmergencyAlerts)
-          .doc(resolved.id)
-          .update({
-        'status': 'RESOLVED',
-        'resolvedAt': DateTime.now().toIso8601String(),
-        'resolutionNotes': resolutionNotes ?? 'Marked safe by technician',
-      });
-      debugPrint('[SosService] Resolved alert in Firestore: ${resolved.id}');
-    } catch (e) {
-      debugPrint('[SosService] Firestore resolve update note: $e');
     }
   }
 }

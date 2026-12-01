@@ -7,7 +7,6 @@ import '../models/completed_job_model.dart';
 import '../models/notification_model.dart';
 import '../models/technician_model.dart';
 import '../models/location_model.dart';
-import 'firebase_service.dart';
 import 'fixora_api_client.dart';
 
 class JobService {
@@ -501,7 +500,7 @@ class JobService {
   static List<JobRequestModel>? get requestsSync => _inMemoryRequests;
   static List<CompletedJobModel>? get completedSync => _inMemoryCompleted;
 
-  /// Get all job requests, returning local cache instantly and syncing with Firebase in background
+  /// Get all job requests, returning local cache instantly and syncing with FIXORA backend in background
   static Future<List<JobRequestModel>> getAllJobRequests(
       {bool forceRefresh = false}) async {
     if (_inMemoryRequests != null && !forceRefresh) {
@@ -528,9 +527,6 @@ class JobService {
         _jobRequestsKey,
         jsonEncode(cached.map((r) => r.toJson()).toList()),
       );
-      for (final req in initialRequests) {
-        FixoraFirebaseService.saveJobRequest(req);
-      }
     } else {
       // Ensure newly added initial requests (such as Salem seed jobs) are merged into cache
       final existingIds = cached.map((r) => r.id).toSet();
@@ -589,18 +585,28 @@ class JobService {
 
     if (forceRefresh) {
       try {
-        final remoteRequests = await FixoraFirebaseService.getJobRequests()
-            .timeout(const Duration(seconds: 3));
-        if (remoteRequests.isNotEmpty) {
-          _inMemoryRequests = remoteRequests;
+        final backendList = await FixoraApiClient.fetchAvailableRequests()
+            .timeout(const Duration(seconds: 6));
+        if (backendList.isNotEmpty) {
+          final List<JobRequestModel> parsed =
+              backendList.map((m) => JobRequestModel.fromJson(m)).toList();
+          for (final p in parsed) {
+            final idx = cached.indexWhere((r) => r.id == p.id);
+            if (idx != -1) {
+              cached[idx] = p;
+            } else {
+              cached.insert(0, p);
+            }
+          }
+          _inMemoryRequests = cached;
           await prefs.setString(
             _jobRequestsKey,
-            jsonEncode(remoteRequests.map((r) => r.toJson()).toList()),
+            jsonEncode(cached.map((r) => r.toJson()).toList()),
           );
-          return remoteRequests;
+          return cached;
         }
       } catch (e) {
-        debugPrint('[JobService] Remote requests refresh note: $e');
+        debugPrint('[JobService] Backend requests refresh note: $e');
       }
     } else {
       _syncRemoteRequestsInBackground();
@@ -610,7 +616,7 @@ class JobService {
   }
 
   static void _syncRemoteRequestsInBackground() {
-    // 1. Primary: Sync live bookings from FIXORA Independent FastAPI Backend
+    // Sync live bookings from FIXORA Independent FastAPI Backend
     FixoraApiClient.fetchAvailableRequests().then((backendList) async {
       if (backendList.isNotEmpty) {
         final List<JobRequestModel> parsed =
@@ -634,31 +640,25 @@ class JobService {
     }).catchError((e) {
       debugPrint('[JobService] Backend job sync note: $e');
     });
-
-    // 2. Secondary: Firestore synchronization
-    FixoraFirebaseService.getJobRequests().then((remoteRequests) async {
-      if (remoteRequests.isNotEmpty) {
-        _inMemoryRequests = remoteRequests;
-        final prefs = await SharedPreferences.getInstance();
-        await prefs.setString(
-          _jobRequestsKey,
-          jsonEncode(remoteRequests.map((r) => r.toJson()).toList()),
-        );
-      }
-    }).catchError((e) {
-      debugPrint('[JobService] Background job sync note: $e');
-    });
   }
 
-  /// Real-time stream of nearby requests directly from Firebase Firestore 'service_requests'
+  /// Polling stream of nearby requests backed by FIXORA FastAPI and local cache.
   static Stream<List<JobRequestModel>> streamNearbyRequestsForTechnician(
     TechnicianModel tech, {
     bool filterBySpecialization = false,
-  }) {
-    return FixoraFirebaseService.streamPendingRequests().map((all) {
-      return processNearbyRequests(tech, all,
-          filterBySpecialization: filterBySpecialization);
-    });
+  }) async* {
+    yield await getNearbyRequestsForTechnician(
+      tech,
+      filterBySpecialization: filterBySpecialization,
+    );
+    await for (final _ in Stream<void>.periodic(const Duration(seconds: 15))) {
+      final all = await getAllJobRequests(forceRefresh: true);
+      yield processNearbyRequests(
+        tech,
+        all,
+        filterBySpecialization: filterBySpecialization,
+      );
+    }
   }
 
   /// Recalculates distance and ETA for each request relative to the technician's real coords
@@ -711,10 +711,6 @@ class JobService {
             _jobRequestsKey,
             jsonEncode(all.map((r) => r.toJson()).toList()),
           );
-
-          for (final job in newDailyJobs) {
-            FixoraFirebaseService.saveJobRequest(job);
-          }
 
           // Trigger a notification for technician about the new daily request
           final topJob = newDailyJobs.first;
@@ -1355,7 +1351,7 @@ class JobService {
 
   /// Updates job status along the flow:
   /// AVAILABLE -> ACCEPTED -> EN_ROUTE -> ARRIVED -> SERVICE_STARTED -> COMPLETED
-  /// Syncs immediately with Firebase Cloud Firestore
+  /// Syncs with FIXORA Independent FastAPI Backend and local cache
   static Future<Map<String, dynamic>> updateJobStatus({
     required String requestId,
     required String newStatus,
@@ -1375,20 +1371,7 @@ class JobService {
       );
     }
 
-    // 2. Secondary: Update in Firebase Firestore
-    try {
-      FixoraFirebaseService.updateJobStatus(
-        requestId: requestId,
-        newStatus: newStatus,
-        technicianId: technician?.id,
-        technicianLatitude: technician?.latitude,
-        technicianLongitude: technician?.longitude,
-      );
-    } catch (e) {
-      debugPrint('[JobService] Firestore updateJobStatus note: $e');
-    }
-
-    // 3. Update local storage cache
+    // 2. Update local storage cache
     final all = await getAllJobRequests();
     final index = all.indexWhere((r) => r.id == requestId);
     if (index == -1) {
@@ -1426,8 +1409,6 @@ class JobService {
         completedAt: DateTime.now().toIso8601String(),
       );
       await addCompletedJob(completedJob);
-      // Also save to Firebase Firestore
-      FixoraFirebaseService.saveCompletedJob(completedJob);
     }
 
     return {'success': true, 'job': updated};
@@ -1441,7 +1422,6 @@ class JobService {
   static Future<List<CompletedJobModel>> getCompletedJobs(
       {bool forceRefresh = false}) async {
     if (_inMemoryCompleted != null && !forceRefresh) {
-      _syncRemoteCompletedInBackground();
       return _inMemoryCompleted!;
     }
 
@@ -1467,41 +1447,7 @@ class JobService {
 
     _inMemoryCompleted = cached;
 
-    if (forceRefresh) {
-      try {
-        final remote = await FixoraFirebaseService.getCompletedJobs()
-            .timeout(const Duration(seconds: 3));
-        if (remote.isNotEmpty) {
-          _inMemoryCompleted = remote;
-          await prefs.setString(
-            _completedJobsKey,
-            jsonEncode(remote.map((c) => c.toJson()).toList()),
-          );
-          return remote;
-        }
-      } catch (e) {
-        debugPrint('[JobService] Completed jobs remote note: $e');
-      }
-    } else {
-      _syncRemoteCompletedInBackground();
-    }
-
     return cached;
-  }
-
-  static void _syncRemoteCompletedInBackground() {
-    FixoraFirebaseService.getCompletedJobs().then((remote) async {
-      if (remote.isNotEmpty) {
-        _inMemoryCompleted = remote;
-        final prefs = await SharedPreferences.getInstance();
-        await prefs.setString(
-          _completedJobsKey,
-          jsonEncode(remote.map((c) => c.toJson()).toList()),
-        );
-      }
-    }).catchError((e) {
-      debugPrint('[JobService] Completed jobs sync note: $e');
-    });
   }
 
   static Future<void> addCompletedJob(CompletedJobModel job) async {
@@ -1513,7 +1459,6 @@ class JobService {
       _completedJobsKey,
       jsonEncode(current.map((c) => c.toJson()).toList()),
     );
-    FixoraFirebaseService.saveCompletedJob(job);
   }
 
   static Future<bool> getAvailability() async {
@@ -1545,18 +1490,7 @@ class JobService {
       return backendRes;
     }
 
-    // 2. Secondary: Firestore atomic transaction for local/sync fallback
-    try {
-      await FixoraFirebaseService.acceptJobRequestAtomic(
-        requestId: requestId,
-        technicianId: technician.id,
-        technicianName: technician.fullName,
-      );
-    } catch (e) {
-      debugPrint('[JobService] Firestore accept sync note: $e');
-    }
-
-    // 3. Update local storage and cache to keep immediate UI responsive
+    // 2. Update local storage and cache to keep immediate UI responsive
     final all = await getAllJobRequests();
     final index = all.indexWhere((r) => r.id == requestId);
     JobRequestModel? updatedJob;
@@ -1590,13 +1524,6 @@ class JobService {
   }
 
   static Future<List<NotificationModel>> getNotifications() async {
-    try {
-      final remote = await FixoraFirebaseService.getNotifications();
-      if (remote.isNotEmpty) return remote;
-    } catch (e) {
-      debugPrint('[JobService] Note reading notifications: $e');
-    }
-
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString(_notificationsKey);
     if (raw == null) {
@@ -1623,7 +1550,6 @@ class JobService {
       _notificationsKey,
       jsonEncode(all.map((n) => n.toJson()).toList()),
     );
-    FixoraFirebaseService.saveNotification(notification);
   }
 
   static Future<Map<String, dynamic>> getDashboardOverviewStats(

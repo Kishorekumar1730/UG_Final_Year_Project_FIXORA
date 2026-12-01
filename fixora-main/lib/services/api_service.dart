@@ -10,9 +10,13 @@ import '../utils/globals.dart';
 import '../screens/login_screen.dart';
 
 class ApiService {
+  static const String _envBaseUrl = String.fromEnvironment('FIXORA_API_URL');
+
   /// Resolves the FIXORA FastAPI backend base URL based on runtime environment.
-  /// Android Emulator accesses host via 10.0.2.2; Web and desktop use 127.0.0.1.
+  /// Can be overridden via `--dart-define=FIXORA_API_URL=...` for physical devices.
+  /// Android Emulator accesses host via 10.0.2.2; Web and desktop use localhost/127.0.0.1.
   static String get baseUrl {
+    if (_envBaseUrl.isNotEmpty) return _envBaseUrl;
     if (kIsWeb) return 'http://localhost:8000/api/v1';
     try {
       if (Platform.isAndroid) return 'http://10.0.2.2:8000/api/v1';
@@ -27,55 +31,55 @@ class ApiService {
     return await _storage.read(key: 'jwt_token');
   }
 
-  // Generic GET request
-  Future<http.Response> get(String endpoint) async {
-    final token = await getToken();
-    final response = await http.get(
-      Uri.parse('$baseUrl$endpoint'),
-      headers: {
-        'Content-Type': 'application/json',
-        if (token != null) 'Authorization': 'Bearer $token',
-      },
-    );
-    if (response.statusCode == 401) {
+  bool _isPublicAuthEndpoint(String endpoint) {
+    return endpoint == '/auth/customer/login' ||
+        endpoint == '/auth/provider/login' ||
+        endpoint == '/auth/login' ||
+        endpoint == '/auth/customer/register' ||
+        endpoint == '/auth/provider/register';
+  }
+
+  Future<http.Response> _sendRequest(
+    String method,
+    String endpoint, {
+    Map<String, dynamic>? body,
+    bool handleUnauthorized = true,
+  }) async {
+    final isPublicAuth = _isPublicAuthEndpoint(endpoint);
+    final token = isPublicAuth ? null : await getToken();
+    final uri = Uri.parse('$baseUrl$endpoint');
+    final headers = <String, String>{
+      'Content-Type': 'application/json',
+      if (token != null && token.isNotEmpty) 'Authorization': 'Bearer $token',
+    };
+
+    late final http.Response response;
+    if (method == 'GET') {
+      response = await http.get(uri, headers: headers);
+    } else if (method == 'POST') {
+      response = await http.post(uri, headers: headers, body: jsonEncode(body ?? {}));
+    } else if (method == 'PUT') {
+      response = await http.put(uri, headers: headers, body: jsonEncode(body ?? {}));
+    } else {
+      throw ArgumentError('Unsupported HTTP method: $method');
+    }
+
+    if (response.statusCode == 401 && handleUnauthorized && !endpoint.startsWith('/auth/')) {
       await _handleUnauthorized();
     }
     return response;
   }
+
+  // Generic GET request
+  Future<http.Response> get(String endpoint) => _sendRequest('GET', endpoint);
 
   // Generic POST request
-  Future<http.Response> post(String endpoint, Map<String, dynamic> body) async {
-    final token = await getToken();
-    final response = await http.post(
-      Uri.parse('$baseUrl$endpoint'),
-      headers: {
-        'Content-Type': 'application/json',
-        if (token != null) 'Authorization': 'Bearer $token',
-      },
-      body: jsonEncode(body),
-    );
-    if (response.statusCode == 401) {
-      await _handleUnauthorized();
-    }
-    return response;
-  }
+  Future<http.Response> post(String endpoint, Map<String, dynamic> body) =>
+      _sendRequest('POST', endpoint, body: body);
 
   // Generic PUT request
-  Future<http.Response> put(String endpoint, Map<String, dynamic> body) async {
-    final token = await getToken();
-    final response = await http.put(
-      Uri.parse('$baseUrl$endpoint'),
-      headers: {
-        'Content-Type': 'application/json',
-        if (token != null) 'Authorization': 'Bearer $token',
-      },
-      body: jsonEncode(body),
-    );
-    if (response.statusCode == 401) {
-      await _handleUnauthorized();
-    }
-    return response;
-  }
+  Future<http.Response> put(String endpoint, Map<String, dynamic> body) =>
+      _sendRequest('PUT', endpoint, body: body);
 
   Future<void> _handleUnauthorized() async {
     await logout();
@@ -100,6 +104,27 @@ class ApiService {
   Future<void> logout() async {
     await _storage.delete(key: 'jwt_token');
     await _storage.delete(key: 'user_id');
+  }
+
+  /// Fetch current authenticated user context from FIXORA FastAPI backend
+  Future<Map<String, dynamic>?> fetchCurrentUser() async {
+    try {
+      final token = await getToken();
+      if (token == null || token.isEmpty) return null;
+      final resp = await _sendRequest('GET', '/auth/me', handleUnauthorized: false)
+          .timeout(const Duration(seconds: 4));
+      if (resp.statusCode == 200) {
+        final decoded = jsonDecode(resp.body);
+        if (decoded['data'] is Map<String, dynamic>) {
+          return decoded['data'] as Map<String, dynamic>;
+        }
+      } else if (resp.statusCode == 401) {
+        await logout();
+      }
+    } catch (e) {
+      debugPrint('[ApiService] Session verify notice: $e');
+    }
+    return null;
   }
 
   // ==========================================================================

@@ -105,7 +105,7 @@ class _LoginScreenState extends State<LoginScreen> {
   Widget build(BuildContext context) {
     // Listen to AppState to trigger automatic rebuilds on language change
     Provider.of<AppState>(context);
-    final isCustomer = widget.role == UserRole.customer;
+    final isCustomer = _selectedRole != UserRole.provider;
     final roleName = isCustomer
         ? Translations.getText(context, 'customer_tag')
         : Translations.getText(context, 'provider_tag');

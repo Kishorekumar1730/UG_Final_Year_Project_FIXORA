@@ -352,7 +352,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
       updatedAt: DateTime.now().toIso8601String(),
     );
 
-    final res = await TechnicianService.registerTechnician(newTech);
+    final res = await TechnicianService.registerTechnician(
+      newTech,
+      rawPassword: _passwordController.text,
+    );
 
     setState(() {
       _isLoading = false;

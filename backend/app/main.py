@@ -1,3 +1,4 @@
+import os
 import time
 from contextlib import asynccontextmanager
 from typing import AsyncGenerator
@@ -7,7 +8,19 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from app.core.config import settings
 from app.core.logging import logger
+from app.core.security_middleware import (
+    SlidingWindowRateLimiter,
+    apply_security_headers,
+    build_rate_limit_response,
+    is_rate_limit_exempt,
+    resolve_request_id,
+)
 from app.api.v1.api import api_router
+
+rate_limiter = SlidingWindowRateLimiter(
+    max_requests=settings.RATE_LIMIT_REQUESTS_PER_MINUTE,
+    window_seconds=60,
+)
 
 
 @asynccontextmanager
@@ -16,26 +29,38 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     Application lifespan context manager.
     Executes startup initialization and graceful shutdown cleanup.
     """
+    os.makedirs(settings.STATIC_UPLOADS_DIR, exist_ok=True)
+    ml_present = os.path.exists(settings.ML_MODEL_PATH)
+
     logger.info(f"=== Starting {settings.PROJECT_NAME} ===")
-    logger.info(f"Environment: {settings.ENVIRONMENT} | Debug: {settings.DEBUG}")
-    logger.info(f"API Prefix: {settings.API_V1_PREFIX}")
+    logger.info(
+        f"Environment: {settings.ENVIRONMENT} | Debug: {settings.DEBUG} | DB Dialect: {settings.database_dialect}"
+    )
+    logger.info(
+        f"API Prefix: {settings.API_V1_PREFIX} | Rate Limit: "
+        f"{'enabled' if settings.RATE_LIMIT_ENABLED else 'disabled'} "
+        f"({settings.RATE_LIMIT_REQUESTS_PER_MINUTE}/min)"
+    )
     logger.info(f"Allowed CORS Origins: {settings.BACKEND_CORS_ORIGINS}")
+    logger.info(f"ML Model Artifact Ready: {ml_present}")
     yield
     logger.info(f"=== Shutting down {settings.PROJECT_NAME} ===")
 
+
+_expose_docs = settings.DEBUG or settings.ENVIRONMENT != "production"
 
 app = FastAPI(
     title=settings.PROJECT_NAME,
     description=(
         "FIXORA Academic Final Year Project — Unified Backend API Engine.\n\n"
-        "Provides foundational REST APIs, real-time WebSockets, PostgreSQL relational persistence, "
+        "Provides foundational REST APIs, real-time WebSockets, relational persistence, "
         "and Scikit-Learn multi-factor matching for Customer and Provider mobile clients."
     ),
     version="1.0.0",
-    docs_url="/docs",
-    redoc_url="/redoc",
-    openapi_url="/openapi.json",
-    lifespan=lifespan
+    docs_url="/docs" if _expose_docs else None,
+    redoc_url="/redoc" if _expose_docs else None,
+    openapi_url="/openapi.json" if _expose_docs else None,
+    lifespan=lifespan,
 )
 
 # Configure Cross-Origin Resource Sharing (CORS) for Flutter Web, Emulator, and Localhost
@@ -43,18 +68,37 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.BACKEND_CORS_ORIGINS,
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "Accept", "X-Request-ID"],
 )
 
 
 @app.middleware("http")
-async def add_process_time_header(request: Request, call_next):
-    """Logs incoming requests and appends execution latency headers."""
+async def security_and_observability_middleware(request: Request, call_next):
+    """Applies rate limiting, request ID correlation, security headers, and safe access logs."""
+    request_id = resolve_request_id(request)
+    if settings.RATE_LIMIT_ENABLED and not is_rate_limit_exempt(request.url.path):
+        client_host = request.client.host if request.client else "unknown"
+        allowed, remaining, retry_after = rate_limiter.check(client_host)
+        if not allowed:
+            logger.warning(
+                f"Rate limit exceeded for {client_host} on {request.method} {request.url.path} [req={request_id}]"
+            )
+            return build_rate_limit_response(request_id, retry_after)
+    else:
+        remaining = None
+
     start_time = time.time()
     response = await call_next(request)
     process_time = time.time() - start_time
+
     response.headers["X-Process-Time-Sec"] = f"{process_time:.4f}"
+    if remaining is not None:
+        response.headers["X-RateLimit-Remaining"] = str(remaining)
+    apply_security_headers(response, request.url.path, request_id)
+    logger.info(
+        f"{request.method} {request.url.path} -> {response.status_code} ({process_time * 1000:.1f}ms) [req={request_id}]"
+    )
     return response
 
 

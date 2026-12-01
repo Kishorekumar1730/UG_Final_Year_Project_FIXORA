@@ -182,6 +182,7 @@ class TechnicianModel {
   bool get isOffline => availabilityStatus == 'OFFLINE';
 
   TechnicianModel copyWith({
+    String? id,
     String? fullName,
     String? mobileNumber,
     String? email,
@@ -200,7 +201,7 @@ class TechnicianModel {
     String? updatedAt,
   }) {
     return TechnicianModel(
-      id: id,
+      id: id ?? this.id,
       displayId: displayId,
       fullName: fullName ?? this.fullName,
       mobileNumber: mobileNumber ?? this.mobileNumber,

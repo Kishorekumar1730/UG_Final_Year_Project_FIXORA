@@ -6,7 +6,7 @@ import '../models/technician_model.dart';
 import '../models/customer_model.dart';
 import '../core/utils/crypto_util.dart';
 import 'technician_service.dart';
-import 'firebase_service.dart';
+import 'fixora_api_client.dart';
 
 class AuthService {
   static const String _authSessionKey = '@fixora_persistent_auth_session_v2';
@@ -275,14 +275,7 @@ class AuthService {
       await TechnicianService.clearCurrentSession(notifyAuth: false);
     }
 
-    // Sign out from Firebase Auth if currently logged in
-    try {
-      if (FixoraFirebaseService.auth.currentUser != null) {
-        await FixoraFirebaseService.auth.signOut();
-      }
-    } catch (e) {
-      debugPrint('[AuthService] Firebase signout note: $e');
-    }
+    await FixoraApiClient.clearToken();
 
     debugPrint(
         '[AuthService] Authentication session cleared successfully. User logged out.');

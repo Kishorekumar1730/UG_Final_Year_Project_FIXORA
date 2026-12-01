@@ -52,11 +52,15 @@ def check_database_connection() -> Dict[str, Any]:
             val = result.scalar()
             latency_ms = round((time.time() - start_time) * 1000, 2)
             
-            # Determine database server version if available
+            # Determine database server version cleanly across dialects
             db_version = "Unknown"
             try:
-                ver_res = connection.execute(text("SELECT version()"))
-                db_version = str(ver_res.scalar()).split(",")[0]
+                if engine.dialect.name == "sqlite":
+                    ver_res = connection.execute(text("SELECT sqlite_version()"))
+                    db_version = f"SQLite {ver_res.scalar()}"
+                else:
+                    ver_res = connection.execute(text("SELECT version()"))
+                    db_version = str(ver_res.scalar()).split(",")[0]
             except Exception:
                 pass
                 

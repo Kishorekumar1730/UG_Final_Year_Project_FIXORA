@@ -3,6 +3,7 @@ from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
+from app.core.logging import logger
 from app.core.security import get_password_hash, verify_password, create_access_token
 from app.models.user import User, CustomerProfile, ProviderProfile
 from app.schemas.auth import (
@@ -164,7 +165,20 @@ def authenticate_user(
         (User.email == identifier.lower()) | (User.phone_number == identifier)
     ).first()
 
-    if not user or not verify_password(login_data.password, user.hashed_password):
+    if not user:
+        logger.warning(
+            f"Authentication failed (401): no user found for identifier='{identifier}'"
+        )
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Incorrect email/phone number or password.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    if not verify_password(login_data.password, user.hashed_password):
+        logger.warning(
+            f"Authentication failed (401): password mismatch for user_id={user.id} role='{user.role}'"
+        )
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Incorrect email/phone number or password.",

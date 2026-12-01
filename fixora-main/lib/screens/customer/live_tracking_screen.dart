@@ -4,7 +4,6 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:geolocator/geolocator.dart';
-import 'package:firebase_database/firebase_database.dart';
 import '../../providers/app_state.dart';
 
 class LiveTrackingScreen extends StatefulWidget {
@@ -92,27 +91,7 @@ class _LiveTrackingScreenState extends State<LiveTrackingScreen> with SingleTick
       }
     });
 
-    // Listen to provider location from Firebase if assigned
-    if (widget.booking.providerId != null) {
-      FirebaseDatabase.instance
-          .ref('providers/${widget.booking.providerId}/location')
-          .onValue
-          .listen((event) {
-        if (event.snapshot.exists) {
-          final data = event.snapshot.value as Map<dynamic, dynamic>;
-          if (data['lat'] != null && data['lng'] != null) {
-            if (mounted) {
-              setState(() {
-                _providerLocation = LatLng(
-                  (data['lat'] as num).toDouble(),
-                  (data['lng'] as num).toDouble(),
-                );
-              });
-            }
-          }
-        }
-      });
-    }
+    // Live provider coordinate streaming isolated from external Firebase RTDB (Phase-II WebSocket telemetry pending).
   }
 
   @override

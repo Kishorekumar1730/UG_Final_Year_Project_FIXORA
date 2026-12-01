@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:firebase_database/firebase_database.dart';
 import 'package:geolocator/geolocator.dart';
 
 import '../models/user_model.dart';
@@ -365,14 +364,6 @@ class AppState extends ChangeNotifier {
   void toggleProviderOnline() {
     _isProviderOnline = !_isProviderOnline;
     notifyListeners();
-    
-    final providerId = _currentUserEmail?.replaceAll('.', '_') ?? 'unknown_provider';
-    final DatabaseReference locRef = FirebaseDatabase.instance.ref('providers/$providerId/location');
-    
-    // Update online status in Firebase
-    locRef.update({
-      'isOnline': _isProviderOnline,
-    });
   }
 
   StreamSubscription<Position>? _providerLocationStream;
@@ -380,9 +371,6 @@ class AppState extends ChangeNotifier {
   void toggleGpsTracking() async {
     _isGpsTrackingOn = !_isGpsTrackingOn;
     notifyListeners();
-
-    final providerId = _currentUserEmail?.replaceAll('.', '_') ?? 'unknown_provider';
-    final DatabaseReference locRef = FirebaseDatabase.instance.ref('providers/$providerId/location');
 
     if (_isGpsTrackingOn) {
       bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
@@ -397,17 +385,10 @@ class AppState extends ChangeNotifier {
       _providerLocationStream = Geolocator.getPositionStream(
         locationSettings: const LocationSettings(accuracy: LocationAccuracy.high, distanceFilter: 10),
       ).listen((Position position) {
-        locRef.set({
-          'lat': position.latitude,
-          'lng': position.longitude,
-          'timestamp': DateTime.now().toIso8601String(),
-          'isOnline': _isProviderOnline,
-          'name': _currentUserName,
-        });
+        // Local GPS stream retained; live WebSocket relay deferred to Phase-II Module 5
       });
     } else {
       _providerLocationStream?.cancel();
-      locRef.remove();
     }
   }
 
@@ -441,7 +422,6 @@ class AppState extends ChangeNotifier {
     } catch (_) {}
 
     String bookingId = 'FX-${(1000 + _bookings.length * 3 + 17).toString()}';
-    final customerId = _currentUserEmail?.replaceAll('.', '_') ?? 'unknown_customer';
 
     // 2. Submit to FIXORA Independent Backend REST API
     try {
@@ -475,86 +455,6 @@ class AppState extends ChangeNotifier {
     
     _bookings.insert(0, newBooking); // Insert locally
     notifyListeners();
-
-    try {
-      // 1. Get customer location
-      final customerPos = await Geolocator.getCurrentPosition(locationSettings: const LocationSettings(accuracy: LocationAccuracy.high));
-
-      // 2. Query all providers from Firebase
-      final DatabaseReference providersRef = FirebaseDatabase.instance.ref('providers');
-      final snapshot = await providersRef.get();
-      
-      String? closestProviderId;
-      double minDistance = double.infinity;
-
-      if (snapshot.exists) {
-        final providers = snapshot.value as Map<dynamic, dynamic>;
-        
-        providers.forEach((provId, data) {
-          if (data['location'] != null) {
-            final loc = data['location'];
-            final isOnline = loc['isOnline'] ?? false;
-            
-            if (isOnline) {
-              final double provLat = (loc['lat'] as num).toDouble();
-              final double provLng = (loc['lng'] as num).toDouble();
-              
-              final distance = Geolocator.distanceBetween(
-                customerPos.latitude, customerPos.longitude,
-                provLat, provLng
-              );
-              
-              if (distance < minDistance) {
-                minDistance = distance;
-                closestProviderId = provId;
-              }
-            }
-          }
-        });
-      }
-
-      // 3. Dispatch to the closest provider
-      if (closestProviderId != null) {
-        debugPrint('Dispatching to closest provider: $closestProviderId (Distance: ${minDistance.toStringAsFixed(0)}m)');
-        
-        final reqRef = FirebaseDatabase.instance.ref('providers/$closestProviderId/requests/$bookingId');
-        await reqRef.set({
-          'bookingId': bookingId,
-          'customerId': customerId,
-          'customerName': newBooking.customerName,
-          'serviceName': serviceName,
-          'address': address,
-          'price': price,
-          'status': 'pending',
-          'timestamp': DateTime.now().toIso8601String(),
-        });
-        
-        // Listen to this specific request for acceptance
-        reqRef.onValue.listen((event) {
-          if (event.snapshot.exists) {
-            final data = event.snapshot.value as Map<dynamic, dynamic>;
-            if (data['status'] == 'accepted') {
-              // Provider accepted!
-              final bookingIndex = _bookings.indexWhere((b) => b.id == bookingId);
-              if (bookingIndex != -1) {
-                _bookings[bookingIndex].status = BookingStatus.providerAssigned;
-                _bookings[bookingIndex].providerId = closestProviderId;
-                _bookings[bookingIndex].providerName = data['providerName'] ?? 'Technician';
-                _bookings[bookingIndex].providerPhone = data['providerPhone'] ?? '+1 555-0000';
-                _bookings[bookingIndex].providerRating = 5.0;
-                notifyListeners();
-              }
-            }
-          }
-        });
-        
-      } else {
-        debugPrint('No online providers found nearby.');
-      }
-      
-    } catch (e) {
-      debugPrint('Error dispatching booking: $e');
-    }
   }
 
   void acceptBooking(String bookingId) {
@@ -565,15 +465,6 @@ class AppState extends ChangeNotifier {
       _bookings[bookingIndex].providerPhone = "+1 (555) 302-8841";
       _bookings[bookingIndex].providerRating = 4.95;
       notifyListeners();
-      
-      // Update Firebase if this is a live request
-      final providerId = _currentUserEmail?.replaceAll('.', '_') ?? 'unknown_provider';
-      final reqRef = FirebaseDatabase.instance.ref('providers/$providerId/requests/$bookingId');
-      reqRef.update({
-        'status': 'accepted',
-        'providerName': _bookings[bookingIndex].providerName,
-        'providerPhone': _bookings[bookingIndex].providerPhone,
-      });
     }
   }
 

@@ -5,7 +5,6 @@ import '../../core/constants/colors.dart';
 import '../../models/technician_model.dart';
 import '../../services/technician_service.dart';
 import '../../services/auth_service.dart';
-import '../../services/firebase_service.dart';
 import '../../services/settings_provider.dart';
 import '../../services/app_localization.dart';
 import '../../widgets/fixora_logo.dart';
@@ -72,7 +71,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       _isFetching = false;
     }
 
-    // 2. Refresh / verify against Firestore and active session
+    // 2. Refresh / verify against FIXORA backend and active session
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _loadTechnicianProfile();
     });
@@ -127,7 +126,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     }
 
     try {
-      // 1. Fetch from Firestore / local session
+      // 1. Fetch from local session / FIXORA backend
       TechnicianModel? fetched =
           await TechnicianService.getCurrentSession(forceRemote: true);
 
@@ -137,22 +136,6 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         if (authSession?.userData != null &&
             authSession!.role == 'technician') {
           fetched = TechnicianModel.fromJson(authSession.userData!);
-          await TechnicianService.setCurrentSession(fetched);
-        } else if (authSession?.userId != null &&
-            authSession!.userId.isNotEmpty) {
-          fetched =
-              await FixoraFirebaseService.getTechnician(authSession.userId);
-          if (fetched != null) {
-            await TechnicianService.setCurrentSession(fetched);
-          }
-        }
-      }
-
-      // 3. Fallback to Firebase Auth UID if available
-      if (fetched == null && FixoraFirebaseService.auth.currentUser != null) {
-        final uid = FixoraFirebaseService.auth.currentUser!.uid;
-        fetched = await FixoraFirebaseService.getTechnician(uid);
-        if (fetched != null) {
           await TechnicianService.setCurrentSession(fetched);
         }
       }
@@ -178,7 +161,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         setState(() {
           _isFetching = false;
           _errorMessage =
-              'Failed to load technician profile from Firestore. Please try again.';
+              'Failed to load technician profile. Please try again.';
         });
       }
     }

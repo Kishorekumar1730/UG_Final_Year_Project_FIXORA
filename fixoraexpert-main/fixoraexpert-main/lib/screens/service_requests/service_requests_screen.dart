@@ -58,7 +58,7 @@ class _ServiceRequestsScreenState extends State<ServiceRequestsScreen> {
         await JobService.ensureDailyRequestsForTechnician(tech, forceNew: true);
       }
       reqs = await JobService.getNearbyRequestsForTechnician(tech, forceRefresh: forceNewDaily);
-      // Real-time synchronization with Cloud Firestore
+      // Live synchronization backed by FIXORA backend & local stream
       _streamSubscription?.cancel();
       _streamSubscription =
           JobService.streamNearbyRequestsForTechnician(tech).listen((liveReqs) {

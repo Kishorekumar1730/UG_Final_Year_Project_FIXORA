@@ -6,10 +6,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 class FixoraApiClient {
   static const String _tokenKey = '@fixora_jwt_access_token';
+  static const String _envBaseUrl = String.fromEnvironment('FIXORA_API_URL');
 
   /// Resolves the FIXORA FastAPI backend base URL dynamically.
+  /// Can be overridden via `--dart-define=FIXORA_API_URL=...` for physical devices.
   /// 10.0.2.2 connects Android Emulator to host machine on port 8000.
   static String get baseUrl {
+    if (_envBaseUrl.isNotEmpty) return _envBaseUrl;
     if (kIsWeb) return 'http://localhost:8000/api/v1';
     try {
       if (Platform.isAndroid) return 'http://10.0.2.2:8000/api/v1';

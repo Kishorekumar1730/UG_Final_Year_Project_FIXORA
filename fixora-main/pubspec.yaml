@@ -46,12 +46,8 @@ dependencies:
   confetti: ^0.8.0
   flutter_map: ^8.3.0
   latlong2: ^0.9.1
-  firebase_core: ^4.11.0
-  firebase_auth: ^6.5.4
-  cloud_firestore: ^6.6.0
   http: ^1.6.0
-  flutter_secure_storage: ^9.2.2
-  firebase_database: ^12.5.0
+  flutter_secure_storage: ^11.2.0
 
 dev_dependencies:
   flutter_test:

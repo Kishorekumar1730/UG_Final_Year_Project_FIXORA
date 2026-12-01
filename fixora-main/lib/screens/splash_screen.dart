@@ -1,13 +1,12 @@
 import 'dart:async';
 import 'dart:math' as math;
-import 'package:firebase_auth/firebase_auth.dart';
-import 'package:firebase_database/firebase_database.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../models/user_model.dart';
 import '../providers/app_state.dart';
+import '../services/api_service.dart';
 import '../utils/page_transitions.dart';
 import '../widgets/fixora_brand_logo.dart';
 import 'customer/customer_home.dart';
@@ -92,24 +91,25 @@ class _SplashScreenState extends State<SplashScreen>
   Future<void> _resolveNextDestination() async {
     Widget destination = const LanguageSelectionScreen();
     try {
-      final user = FirebaseAuth.instance.currentUser;
-      if (user != null) {
-        final snap = await FirebaseDatabase.instance
-            .ref('users')
-            .child(user.uid)
-            .get()
-            .timeout(const Duration(seconds: 4));
-        if (snap.exists && snap.value != null && mounted) {
-          final Map<String, dynamic> data =
-              Map<String, dynamic>.from(snap.value as Map);
-          final userModel = UserModel.fromMap(data, user.uid);
-          context.read<AppState>().setUserModel(userModel);
+      final userData = await ApiService().fetchCurrentUser();
+      if (userData != null && mounted) {
+        final fullName = (userData['full_name'] as String? ?? '').trim();
+        final nameParts = fullName.split(' ');
+        final userModel = UserModel(
+          uid: (userData['id'] ?? '').toString(),
+          firstName: nameParts.isNotEmpty ? nameParts.first : '',
+          lastName: nameParts.length > 1 ? nameParts.sublist(1).join(' ') : '',
+          email: userData['email'] as String? ?? '',
+          phone: userData['phone_number'] as String? ?? '',
+          location: '',
+          role: UserModel.roleFromString(userData['role'] as String? ?? 'customer'),
+        );
+        context.read<AppState>().setUserModel(userModel);
 
-          if (userModel.role == UserRole.customer) {
-            destination = const CustomerHome();
-          } else if (userModel.role == UserRole.provider) {
-            destination = const ProviderHome();
-          }
+        if (userModel.role == UserRole.customer) {
+          destination = const CustomerHome();
+        } else if (userModel.role == UserRole.provider) {
+          destination = const ProviderHome();
         }
       }
     } catch (e) {

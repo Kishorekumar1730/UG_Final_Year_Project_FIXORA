@@ -3,7 +3,6 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/technician_model.dart';
 import '../core/utils/crypto_util.dart';
-import 'firebase_service.dart';
 import 'auth_service.dart';
 import 'fixora_api_client.dart';
 
@@ -78,10 +77,6 @@ class TechnicianService {
         _techniciansKey,
         jsonEncode(initialTechnicians.map((t) => t.toJson()).toList()),
       );
-      // Sync initial technician to Firestore
-      for (final t in initialTechnicians) {
-        FixoraFirebaseService.saveTechnician(t);
-      }
       return initialTechnicians;
     }
     final List<dynamic> list = jsonDecode(raw);
@@ -94,7 +89,6 @@ class TechnicianService {
   static Future<TechnicianModel?> getCurrentSession(
       {bool forceRemote = false}) async {
     if (_inMemorySession != null && !forceRemote) {
-      _syncRemoteSessionInBackground(_inMemorySession!.id);
       return _inMemorySession;
     }
 
@@ -120,55 +114,7 @@ class TechnicianService {
       }
     }
 
-    if (localModel != null) {
-      if (forceRemote) {
-        try {
-          final remote =
-              await FixoraFirebaseService.getTechnician(localModel.id)
-                  .timeout(const Duration(seconds: 3));
-          if (remote != null) {
-            await setCurrentSession(remote);
-            return remote;
-          }
-        } catch (e) {
-          debugPrint('[TechnicianService] Remote fetch error: $e');
-        }
-      } else {
-        _syncRemoteSessionInBackground(localModel.id);
-      }
-    } else {
-      // If local cache is null, attempt remote lookup via active auth session or Firebase user
-      final authSession = AuthService.currentSession;
-      final userId =
-          authSession?.userId ?? FixoraFirebaseService.auth.currentUser?.uid;
-      if (userId != null && userId.isNotEmpty) {
-        try {
-          final remote = await FixoraFirebaseService.getTechnician(userId)
-              .timeout(const Duration(seconds: 3));
-          if (remote != null) {
-            localModel = remote;
-            await setCurrentSession(remote);
-            return remote;
-          }
-        } catch (e) {
-          debugPrint('[TechnicianService] Remote lookup by userId note: $e');
-        }
-      }
-    }
-
     return localModel;
-  }
-
-  static void _syncRemoteSessionInBackground(String techId) {
-    FixoraFirebaseService.getTechnician(techId).then((remote) async {
-      if (remote != null) {
-        _inMemorySession = remote;
-        final prefs = await SharedPreferences.getInstance();
-        await prefs.setString(_sessionKey, jsonEncode(remote.toJson()));
-      }
-    }).catchError((e) {
-      debugPrint('[TechnicianService] Background session sync note: $e');
-    });
   }
 
   static Future<void> setCurrentSession(TechnicianModel technician) async {
@@ -202,9 +148,6 @@ class TechnicianService {
     FixoraApiClient.updateProviderProfile({
       'is_online': status == 'AVAILABLE',
     });
-
-    // Sync to Firebase Cloud Firestore
-    FixoraFirebaseService.updateTechnicianAvailability(current.id, status);
 
     // Sync to all technicians cache
     final all = await getAllTechnicians();
@@ -259,15 +202,6 @@ class TechnicianService {
       if (latitude != null) 'current_latitude': latitude,
       if (longitude != null) 'current_longitude': longitude,
     });
-
-    // Sync to Firebase Cloud Firestore
-    FixoraFirebaseService.updateTechnicianLocation(
-      techId: current.id,
-      latitude: updated.latitude,
-      longitude: updated.longitude,
-      locality: locality,
-      radiusKm: radiusKm,
-    );
 
     // Also update in all technicians cache
     final all = await getAllTechnicians();
@@ -350,38 +284,7 @@ class TechnicianService {
       };
     }
 
-    // 2. Secondary Fallback: Try Firebase Cloud Firestore first
-    try {
-      final remoteTech =
-          await FixoraFirebaseService.findTechnicianByIdentifier(identifier);
-      if (remoteTech != null) {
-        if (remoteTech.passwordHash == hash) {
-          await setCurrentSession(remoteTech);
-          // Cache in local list
-          final all = await getAllTechnicians();
-          final idx = all.indexWhere((t) => t.id == remoteTech.id);
-          if (idx != -1) {
-            all[idx] = remoteTech;
-          } else {
-            all.add(remoteTech);
-          }
-          final prefs = await SharedPreferences.getInstance();
-          await prefs.setString(
-              _techniciansKey, jsonEncode(all.map((t) => t.toJson()).toList()));
-
-          return {'success': true, 'technician': remoteTech};
-        } else {
-          return {
-            'success': false,
-            'message': 'Incorrect password. Please verify and try again.'
-          };
-        }
-      }
-    } catch (e) {
-      debugPrint('[TechnicianService] Firebase login query note: $e');
-    }
-
-    // 2. Fall back to local storage cache
+    // 2. Offline local cache fallback (strictly device-local; no external Firebase fallback)
     final all = await getAllTechnicians();
     final tech = all.cast<TechnicianModel?>().firstWhere(
           (t) =>
@@ -394,27 +297,30 @@ class TechnicianService {
 
     if (tech != null) {
       await setCurrentSession(tech);
-      // Sync to Firestore in background
-      FixoraFirebaseService.saveTechnician(tech);
       return {'success': true, 'technician': tech};
     } else {
       return {
         'success': false,
-        'message': 'Invalid credentials. Please verify and try again.'
+        'message': 'Invalid credentials or FIXORA backend unavailable.'
       };
     }
   }
 
   static Future<Map<String, dynamic>> registerTechnician(
-      TechnicianModel newTech) async {
-    // 1. Primary: Register on FIXORA Independent FastAPI Backend
+    TechnicianModel newTech, {
+    String? rawPassword,
+  }) async {
+    // 1. Authoritative Registration: FIXORA Independent FastAPI Backend
     final backendPayload = {
       'email': newTech.email,
       'phone_number': newTech.mobileNumber,
-      'password': 'ExpertPassword2026!',
+      'password': rawPassword ?? newTech.passwordHash,
       'full_name': newTech.fullName,
-      'business_name': newTech.specializations.isNotEmpty ? newTech.specializations.join(', ') : 'Fixora Expert',
-      'trade_license_number': newTech.documents['tradeLicence']?['name'] ?? 'LIC-DEFAULT-2026',
+      'business_name': newTech.specializations.isNotEmpty
+          ? newTech.specializations.join(', ')
+          : 'Fixora Expert',
+      'trade_license_number':
+          newTech.documents['tradeLicence']?['name'] ?? 'LIC-DEFAULT-2026',
       'id_proof_type': 'aadhaar',
       'experience_years': 5.0,
       'operating_city': newTech.serviceArea['city'] ?? 'Chennai',
@@ -424,66 +330,32 @@ class TechnicianService {
     };
 
     final backendRes = await FixoraApiClient.registerProvider(backendPayload);
-    if (backendRes['success'] == false && backendRes['networkError'] != true) {
+    if (backendRes['success'] != true) {
       return {
         'success': false,
-        'message': backendRes['message'] ?? 'Registration failed on FIXORA backend.',
+        'message': backendRes['message'] ??
+            'Registration failed. Ensure FIXORA backend is reachable.',
       };
     }
 
-    // 2. Check existing in Firebase
-    try {
-      final existingMobile =
-          await FixoraFirebaseService.findTechnicianByIdentifier(
-              newTech.mobileNumber);
-      if (existingMobile != null) {
-        return {
-          'success': false,
-          'message':
-              'An expert account with this mobile number already exists on Fixora.'
-        };
-      }
-      final existingEmail =
-          await FixoraFirebaseService.findTechnicianByIdentifier(newTech.email);
-      if (existingEmail != null) {
-        return {
-          'success': false,
-          'message':
-              'An expert account with this email address already exists on Fixora.'
-        };
-      }
-    } catch (e) {
-      debugPrint('[TechnicianService] Firebase check warning: $e');
-    }
+    final registeredTech = backendRes['userId'] != null
+        ? newTech.copyWith(id: 'TECH-${backendRes['userId']}')
+        : newTech;
 
-    // 2. Check local cache
+    // 2. Persist locally on device for offline display (NO external Firebase write)
     final all = await getAllTechnicians();
-    if (all.any((t) => t.mobileNumber == newTech.mobileNumber)) {
-      return {
-        'success': false,
-        'message': 'An expert account with this mobile number already exists.'
-      };
-    }
-    if (all.any((t) => t.email.toLowerCase() == newTech.email.toLowerCase())) {
-      return {
-        'success': false,
-        'message': 'An expert account with this email address already exists.'
-      };
-    }
-
-    // 3. Save to Firebase Cloud Firestore
-    await FixoraFirebaseService.saveTechnician(newTech);
-
-    // 4. Save to local storage & set session
-    all.add(newTech);
+    all.removeWhere((t) =>
+        t.mobileNumber == registeredTech.mobileNumber ||
+        t.email.toLowerCase() == registeredTech.email.toLowerCase());
+    all.add(registeredTech);
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(
       _techniciansKey,
       jsonEncode(all.map((t) => t.toJson()).toList()),
     );
-    await setCurrentSession(newTech);
+    await setCurrentSession(registeredTech);
 
-    return {'success': true, 'technician': newTech};
+    return {'success': true, 'technician': registeredTech};
   }
 
   static Future<Map<String, dynamic>> updateProfile(
@@ -516,13 +388,6 @@ class TechnicianService {
       'current_latitude': withTimestamp.latitude,
       'current_longitude': withTimestamp.longitude,
     });
-
-    // Sync to Firebase Cloud Firestore
-    try {
-      await FixoraFirebaseService.saveTechnician(withTimestamp);
-    } catch (e) {
-      debugPrint('[TechnicianService] Firebase sync warning: $e');
-    }
 
     return {'success': true, 'technician': withTimestamp};
   }

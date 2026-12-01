@@ -126,7 +126,7 @@ class SettingsProvider extends ChangeNotifier {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_availabilityKey, val);
 
-    // Persist to Cloud Firestore technicians collection
+    // Persist to FIXORA backend & local session
     TechnicianService.setAvailabilityStatus(val ? 'AVAILABLE' : 'OFFLINE');
   }
 
