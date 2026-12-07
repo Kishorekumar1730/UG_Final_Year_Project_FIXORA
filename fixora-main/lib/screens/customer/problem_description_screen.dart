@@ -1,10 +1,18 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:speech_to_text/speech_to_text.dart';
 import 'package:speech_to_text/speech_recognition_result.dart';
+import 'package:speech_to_text/speech_to_text.dart';
 import '../../providers/app_state.dart';
+import '../../theme/fixora_colors.dart';
+import '../../theme/fixora_spacing.dart';
+import '../../theme/fixora_typography.dart';
+import '../../utils/page_transitions.dart';
+import '../../widgets/fixora_buttons.dart';
+import '../../widgets/fixora_card.dart';
+import '../../widgets/fixora_common.dart';
+import '../../widgets/fixora_dialogs.dart';
+import '../../widgets/fixora_input_field.dart';
 import 'book_service_screen.dart';
 import 'custom_request_success_screen.dart';
 
@@ -17,13 +25,15 @@ class ProblemDescriptionScreen extends StatefulWidget {
   });
 
   @override
-  State<ProblemDescriptionScreen> createState() => _ProblemDescriptionScreenState();
+  State<ProblemDescriptionScreen> createState() =>
+      _ProblemDescriptionScreenState();
 }
 
 class _ProblemDescriptionScreenState extends State<ProblemDescriptionScreen> {
   final TextEditingController _productNameController = TextEditingController();
-  final TextEditingController _problemStatementController = TextEditingController();
-  
+  final TextEditingController _problemStatementController =
+      TextEditingController();
+
   bool _isRecording = false;
   bool _speechEnabled = false;
   File? _imageFile;
@@ -39,23 +49,19 @@ class _ProblemDescriptionScreenState extends State<ProblemDescriptionScreen> {
     }
   }
 
-  void _initSpeech() async {
+  Future<void> _initSpeech() async {
     _speechEnabled = await _speechToText.initialize();
-    setState(() {});
+    if (mounted) setState(() {});
   }
 
-  void _startListening() async {
+  Future<void> _startListening() async {
     await _speechToText.listen(onResult: _onSpeechResult);
-    setState(() {
-      _isRecording = true;
-    });
+    if (mounted) setState(() => _isRecording = true);
   }
 
-  void _stopListening() async {
+  Future<void> _stopListening() async {
     await _speechToText.stop();
-    setState(() {
-      _isRecording = false;
-    });
+    if (mounted) setState(() => _isRecording = false);
   }
 
   void _onSpeechResult(SpeechRecognitionResult result) {
@@ -72,50 +78,78 @@ class _ProblemDescriptionScreenState extends State<ProblemDescriptionScreen> {
   }
 
   Future<void> _pickImage() async {
-    showModalBottomSheet(
+    await FixoraBottomSheet.show(
       context: context,
-      backgroundColor: const Color(0xFF151515),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
-      ),
-      builder: (context) {
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                ListTile(
-                  leading: const Icon(Icons.camera_alt_rounded, color: Colors.white),
-                  title: Text('Take Photo', style: GoogleFonts.outfit(color: Colors.white)),
-                  onTap: () async {
-                    Navigator.pop(context);
-                    try {
-                      final XFile? pickedFile = await _picker.pickImage(source: ImageSource.camera);
-                      if (pickedFile != null) setState(() => _imageFile = File(pickedFile.path));
-                    } catch (e) {
-                      debugPrint("Error picking camera: $e");
-                    }
-                  },
-                ),
-                ListTile(
-                  leading: const Icon(Icons.photo_library_rounded, color: Colors.white),
-                  title: Text('Choose from Gallery', style: GoogleFonts.outfit(color: Colors.white)),
-                  onTap: () async {
-                    Navigator.pop(context);
-                    try {
-                      final XFile? pickedFile = await _picker.pickImage(source: ImageSource.gallery);
-                      if (pickedFile != null) setState(() => _imageFile = File(pickedFile.path));
-                    } catch (e) {
-                      debugPrint("Error picking gallery: $e");
-                    }
-                  },
-                ),
-              ],
+      builder: (sheetCtx) => Padding(
+        padding: const EdgeInsets.fromLTRB(
+          FixoraSpacing.lg,
+          0,
+          FixoraSpacing.lg,
+          FixoraSpacing.lg,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('Attach Photo', style: FixoraTypography.titleLarge),
+            const SizedBox(height: FixoraSpacing.sm),
+            FixoraCard(
+              onTap: () async {
+                Navigator.pop(sheetCtx);
+                try {
+                  final pickedFile = await _picker.pickImage(
+                    source: ImageSource.camera,
+                  );
+                  if (pickedFile != null && mounted) {
+                    setState(() => _imageFile = File(pickedFile.path));
+                  }
+                } catch (e) {
+                  debugPrint('Error picking camera: $e');
+                }
+              },
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.camera_alt_rounded,
+                    color: FixoraColors.primaryAccent,
+                  ),
+                  const SizedBox(width: FixoraSpacing.md),
+                  Text('Take Photo', style: FixoraTypography.titleMedium),
+                ],
+              ),
             ),
-          ),
-        );
-      }
+            const SizedBox(height: FixoraSpacing.sm),
+            FixoraCard(
+              onTap: () async {
+                Navigator.pop(sheetCtx);
+                try {
+                  final pickedFile = await _picker.pickImage(
+                    source: ImageSource.gallery,
+                  );
+                  if (pickedFile != null && mounted) {
+                    setState(() => _imageFile = File(pickedFile.path));
+                  }
+                } catch (e) {
+                  debugPrint('Error picking gallery: $e');
+                }
+              },
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.photo_library_rounded,
+                    color: FixoraColors.primaryAccent,
+                  ),
+                  const SizedBox(width: FixoraSpacing.md),
+                  Text(
+                    'Choose from Gallery',
+                    style: FixoraTypography.titleMedium,
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -123,407 +157,298 @@ class _ProblemDescriptionScreenState extends State<ProblemDescriptionScreen> {
     showDialog(
       context: context,
       barrierDismissible: false,
-      barrierColor: const Color(0xFF0F0F0F).withValues(alpha: 0.9),
-      builder: (context) {
+      barrierColor: FixoraColors.primaryBackground.withValues(alpha: 0.92),
+      builder: (dialogCtx) {
         return Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TweenAnimationBuilder(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: FixoraSpacing.xl),
+            child: FixoraCard(
+              padding: const EdgeInsets.all(FixoraSpacing.xl),
+              borderRadius: FixoraSpacing.radiusXl,
+              child: TweenAnimationBuilder<double>(
                 tween: Tween<double>(begin: 0, end: 1),
-                duration: const Duration(seconds: 2),
-                builder: (context, double value, child) {
-                  return Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
+                duration: const Duration(milliseconds: 1500),
+                onEnd: () {
+                  Navigator.pop(dialogCtx);
+                  Navigator.of(context).push(
+                    SmoothPageRoute(
+                      page: BookServiceScreen(category: widget.category),
+                    ),
+                  );
+                },
+                builder: (context, value, _) {
+                  return Column(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
                       SizedBox(
-                        width: 120,
-                        height: 120,
+                        width: 96,
+                        height: 96,
                         child: Stack(
                           children: [
                             Positioned(
-                              left: 10,
-                              top: 10,
+                              left: 8,
+                              top: 8,
                               child: Transform.rotate(
-                                angle: value * 3.14159 * 4, // Clockwise
-                                child: const Icon(Icons.settings_rounded, size: 80, color: Color(0xFF39FF14)),
+                                angle: value * 3.14159 * 4,
+                                child: const Icon(
+                                  Icons.settings_rounded,
+                                  size: 56,
+                                  color: FixoraColors.primaryAccent,
+                                ),
                               ),
                             ),
                             Positioned(
-                              right: 12,
-                              bottom: 12,
+                              right: 8,
+                              bottom: 8,
                               child: Transform.rotate(
-                                angle: -value * 3.14159 * 6, // Counter-clockwise
-                                child: const Icon(Icons.settings_rounded, size: 50, color: Color(0xFF00E5FF)),
+                                angle: -value * 3.14159 * 6,
+                                child: const Icon(
+                                  Icons.settings_rounded,
+                                  size: 36,
+                                  color: FixoraColors.textSecondary,
+                                ),
                               ),
                             ),
                           ],
                         ),
                       ),
-                      const SizedBox(width: 16),
-                      // 3 Premium animated lines
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          _buildPremiumLine(value, 0.0, 80),
-                          const SizedBox(height: 12),
-                          _buildPremiumLine(value, 0.15, 120),
-                          const SizedBox(height: 12),
-                          _buildPremiumLine(value, 0.3, 60),
-                        ],
+                      const SizedBox(height: FixoraSpacing.md),
+                      Text(
+                        'Analyzing Request...',
+                        style: FixoraTypography.titleMedium.copyWith(
+                          decoration: TextDecoration.none,
+                        ),
+                      ),
+                      const SizedBox(height: FixoraSpacing.sm),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(4),
+                        child: LinearProgressIndicator(
+                          value: value,
+                          minHeight: 4,
+                          backgroundColor: FixoraColors.elevatedSurface,
+                          valueColor: const AlwaysStoppedAnimation<Color>(
+                            FixoraColors.primaryAccent,
+                          ),
+                        ),
                       ),
                     ],
                   );
                 },
-                onEnd: () {
-                  Navigator.pop(context); // Close dialog
-                  Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (context) => BookServiceScreen(category: widget.category),
-                    ),
-                  );
-                },
               ),
-              const SizedBox(height: 24),
-              Text(
-                'Analyzing Request...',
-                style: GoogleFonts.outfit(
-                  color: const Color(0xFF39FF14),
-                  fontSize: 18,
-                  fontWeight: FontWeight.w600,
-                  decoration: TextDecoration.none,
-                ),
-              ),
-            ],
+            ),
           ),
         );
-      }
-    );
-  }
-
-  Widget _buildPremiumLine(double animationValue, double delay, double maxWidth) {
-    double progress = (animationValue - delay) / (1.0 - delay);
-    if (progress < 0) progress = 0;
-    if (progress > 1) progress = 1;
-    
-    // Smooth curve
-    progress = Curves.easeInOutCubic.transform(progress);
-
-    return Container(
-      height: 6,
-      width: maxWidth * progress,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(3),
-        gradient: const LinearGradient(
-          colors: [Color(0xFF39FF14), Color(0xFF00E5FF)],
-          begin: Alignment.centerLeft,
-          end: Alignment.centerRight,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xFF00E5FF).withValues(alpha: 0.4),
-            blurRadius: 8,
-            spreadRadius: 1,
-          )
-        ]
-      ),
+      },
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    const Color bgColor = Color(0xFF0F0F0F);
-    const Color containerBgColor = Color(0xFF151515);
-    const Color fieldBgColor = Color(0xFF1E1E1E);
-    const Color electricBlue = Color(0xFF00E5FF);
-    const Color orangeColor = Color(0xFFFF5A00);
-    const Color electricGreen = Color(0xFF39FF14);
+    final horizontalPad = FixoraSpacing.horizontalPadding(context);
 
     return Scaffold(
-      backgroundColor: bgColor,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Colors.white),
-          onPressed: () => Navigator.of(context).pop(),
-        ),
+      backgroundColor: FixoraColors.primaryBackground,
+      appBar: FixoraAppBar(
+        title: 'Problem Details',
+        subtitle: widget.category.name,
       ),
       body: SafeArea(
+        top: false,
         child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 8.0),
+          padding: EdgeInsets.fromLTRB(
+            horizontalPad,
+            FixoraSpacing.sm,
+            horizontalPad,
+            FixoraSpacing.xl,
+          ),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(
-                'Problem of the product :',
-                style: GoogleFonts.outfit(
-                  fontSize: 20,
-                  color: orangeColor,
-                  fontWeight: FontWeight.w600,
-                ),
+              const FixoraPageHeader(
+                eyebrow: 'DIAGNOSTICS',
+                title: 'Describe the Issue',
+                subtitle:
+                    'Provide details or record a voice note so our technician arrives prepared.',
               ),
-              const SizedBox(height: 16),
-              
-              // Main Container
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(20),
-                decoration: BoxDecoration(
-                  color: containerBgColor,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: Colors.white10),
-                ),
+              const SizedBox(height: FixoraSpacing.lg),
+              FixoraCard(
+                padding: const EdgeInsets.all(FixoraSpacing.md),
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text(
-                      'Product name:',
-                      style: GoogleFonts.outfit(
-                        fontSize: 14,
-                        color: Colors.white,
-                      ),
+                    FixoraInputField(
+                      controller: _productNameController,
+                      label: 'Product / Service Name',
+                      hintText: 'Enter product or vehicle system',
+                      prefixIcon: Icons.build_outlined,
                     ),
-                    const SizedBox(height: 8),
-                    Container(
-                      decoration: BoxDecoration(
-                        color: fieldBgColor,
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: Colors.white10),
-                      ),
-                      child: TextField(
-                        controller: _productNameController,
-                        style: GoogleFonts.outfit(color: Colors.white),
-                        decoration: const InputDecoration(
-                          border: InputBorder.none,
-                          contentPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                    const SizedBox(height: FixoraSpacing.md),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          'Problem Statement',
+                          style: FixoraTypography.labelMedium.copyWith(
+                            color: FixoraColors.textSecondary,
+                          ),
                         ),
-                      ),
-                    ),
-                    
-                    const SizedBox(height: 20),
-                    
-                    Text(
-                      'Problem statement:',
-                      style: GoogleFonts.outfit(
-                        fontSize: 14,
-                        color: Colors.white,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Container(
-                      decoration: BoxDecoration(
-                        color: fieldBgColor,
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(
-                          color: _isRecording ? electricBlue : Colors.white10,
-                          width: _isRecording ? 1.5 : 1.0,
-                        ),
-                        boxShadow: [
-                          if (_isRecording)
-                            BoxShadow(
-                              color: electricBlue.withValues(alpha: 0.15),
-                              blurRadius: 10,
-                              spreadRadius: 2,
-                            )
-                        ],
-                      ),
-                      child: Stack(
-                        children: [
-                          TextField(
-                            controller: _problemStatementController,
-                            maxLines: 5,
-                            style: GoogleFonts.outfit(color: Colors.white),
-                            decoration: InputDecoration(
-                              hintText: 'Problem statement......',
-                              hintStyle: GoogleFonts.outfit(color: Colors.white38),
-                              border: InputBorder.none,
-                              contentPadding: const EdgeInsets.all(16),
+                        if (_isRecording)
+                          Text(
+                            'Listening...',
+                            style: FixoraTypography.caption.copyWith(
+                              color: FixoraColors.primaryAccent,
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
-                          // Microphone Icon
-                          Positioned(
-                            bottom: 12,
-                            right: 12,
-                            child: GestureDetector(
-                              onTapDown: (_) {
-                                if (_speechEnabled) {
-                                  _startListening();
-                                } else {
-                                  // Fallback visual if speech is not enabled yet
-                                  setState(() => _isRecording = true);
-                                }
-                              },
-                              onTapUp: (_) {
-                                _stopListening();
-                              },
-                              onTapCancel: () {
-                                _stopListening();
-                              },
-                              child: AnimatedContainer(
-                                duration: const Duration(milliseconds: 200),
-                                padding: EdgeInsets.all(_isRecording ? 12 : 8),
-                                decoration: BoxDecoration(
-                                  color: _isRecording 
-                                      ? electricBlue 
-                                      : electricBlue.withValues(alpha: 0.1),
-                                  shape: BoxShape.circle,
+                      ],
+                    ),
+                    const SizedBox(height: FixoraSpacing.xs),
+                    Stack(
+                      children: [
+                        FixoraInputField(
+                          controller: _problemStatementController,
+                          hintText: 'Describe symptoms, noise, or error codes...',
+                          maxLines: 5,
+                        ),
+                        Positioned(
+                          bottom: 10,
+                          right: 10,
+                          child: GestureDetector(
+                            onTapDown: (_) {
+                              if (_speechEnabled) {
+                                _startListening();
+                              } else {
+                                setState(() => _isRecording = true);
+                              }
+                            },
+                            onTapUp: (_) => _stopListening(),
+                            onTapCancel: _stopListening,
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 180),
+                              padding: EdgeInsets.all(_isRecording ? 11 : 8),
+                              decoration: BoxDecoration(
+                                color: _isRecording
+                                    ? FixoraColors.primaryAccent
+                                    : FixoraColors.elevatedSurface,
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: _isRecording
+                                      ? FixoraColors.primaryAccent
+                                      : FixoraColors.border,
                                 ),
-                                child: Icon(
-                                  Icons.mic_rounded,
-                                  color: _isRecording ? Colors.black : electricBlue,
-                                  size: _isRecording ? 24 : 20,
-                                ),
+                              ),
+                              child: Icon(
+                                Icons.mic_rounded,
+                                color: _isRecording
+                                    ? Colors.white
+                                    : FixoraColors.primaryAccent,
+                                size: 20,
                               ),
                             ),
                           ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
-                    
-                    const SizedBox(height: 24),
-                    
-                    // "Problem didn't identified" button
-                    Center(
-                      child: ElevatedButton(
-                        onPressed: () {
-                          Navigator.of(context).push(
-                            MaterialPageRoute(
-                              builder: (context) => const CustomRequestSuccessScreen(),
-                            ),
-                          );
-                        },
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: electricBlue.withValues(alpha: 0.15),
-                          side: const BorderSide(color: electricBlue, width: 1.5),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(8),
+                    const SizedBox(height: FixoraSpacing.md),
+                    FixoraSecondaryButton(
+                      label: "Can't identify issue? Submit for inspection",
+                      icon: Icons.support_agent_rounded,
+                      height: FixoraSpacing.compactButtonHeight,
+                      onPressed: () {
+                        Navigator.of(context).push(
+                          SmoothPageRoute(
+                            page: const CustomRequestSuccessScreen(),
                           ),
-                          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-                          elevation: 0,
-                        ),
-                        child: Text(
-                          "Problem didn't identified",
-                          style: GoogleFonts.outfit(
-                            color: electricBlue,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
+                        );
+                      },
                     ),
                   ],
                 ),
               ),
-              
-              const SizedBox(height: 32),
-              
-              Text(
-                'Add Image:',
-                style: GoogleFonts.outfit(
-                  fontSize: 18,
-                  color: orangeColor,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const SizedBox(height: 16),
-              
-              // Upload image
-              GestureDetector(
+              const SizedBox(height: FixoraSpacing.lg),
+              Text('ADD IMAGE (OPTIONAL)', style: FixoraTypography.eyebrow),
+              const SizedBox(height: FixoraSpacing.xs),
+              FixoraCard(
                 onTap: _pickImage,
-                child: Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-                  decoration: BoxDecoration(
-                    color: containerBgColor,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: Colors.white10),
-                  ),
-                  child: _imageFile != null
-                      ? ClipRRect(
-                          borderRadius: BorderRadius.circular(8),
-                          child: Stack(
-                            alignment: Alignment.topRight,
-                            children: [
-                              Image.file(
-                                _imageFile!,
-                                height: 200,
-                                width: double.infinity,
-                                fit: BoxFit.cover,
+                padding: const EdgeInsets.all(FixoraSpacing.md),
+                child: _imageFile != null
+                    ? ClipRRect(
+                        borderRadius: BorderRadius.circular(
+                          FixoraSpacing.radiusSm,
+                        ),
+                        child: Stack(
+                          alignment: Alignment.topRight,
+                          children: [
+                            Image.file(
+                              _imageFile!,
+                              height: 190,
+                              width: double.infinity,
+                              fit: BoxFit.cover,
+                            ),
+                            Padding(
+                              padding: const EdgeInsets.all(8.0),
+                              child: FixoraIconButton(
+                                icon: Icons.close_rounded,
+                                size: 34,
+                                iconSize: 16,
+                                isCircular: true,
+                                backgroundColor: FixoraColors.primaryBackground
+                                    .withValues(alpha: 0.8),
+                                onPressed: () =>
+                                    setState(() => _imageFile = null),
                               ),
-                              Padding(
-                                padding: const EdgeInsets.all(8.0),
-                                child: GestureDetector(
-                                  onTap: () {
-                                    setState(() {
-                                      _imageFile = null;
-                                    });
-                                  },
-                                  child: Container(
-                                    padding: const EdgeInsets.all(4),
-                                    decoration: BoxDecoration(
-                                      color: Colors.black.withValues(alpha: 0.6),
-                                      shape: BoxShape.circle,
-                                    ),
-                                    child: const Icon(Icons.close, color: Colors.white, size: 18),
+                            ),
+                          ],
+                        ),
+                      )
+                    : Row(
+                        children: [
+                          Container(
+                            width: 44,
+                            height: 44,
+                            decoration: BoxDecoration(
+                              color: FixoraColors.elevatedSurface,
+                              borderRadius: BorderRadius.circular(
+                                FixoraSpacing.radiusSm,
+                              ),
+                            ),
+                            child: const Icon(
+                              Icons.add_a_photo_outlined,
+                              color: FixoraColors.primaryAccent,
+                              size: 20,
+                            ),
+                          ),
+                          const SizedBox(width: FixoraSpacing.md),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Upload photo',
+                                  style: FixoraTypography.titleMedium.copyWith(
+                                    fontSize: 15,
                                   ),
                                 ),
-                              ),
-                            ],
+                                Text(
+                                  'Helps technician diagnose faster',
+                                  style: FixoraTypography.caption,
+                                ),
+                              ],
+                            ),
                           ),
-                        )
-                      : Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Expanded(
-                        child: Text(
-                          'Upload img',
-                          style: GoogleFonts.outfit(
-                            color: Colors.white60,
-                            fontSize: 16,
+                          const Icon(
+                            Icons.chevron_right_rounded,
+                            color: FixoraColors.textMuted,
                           ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
+                        ],
                       ),
-                      const Icon(
-                        Icons.keyboard_arrow_down_rounded, 
-                        color: Colors.white
-                      ),
-                    ],
-                  ),
-                ),
               ),
-              
-              const SizedBox(height: 60),
-              
-              // Next Button
-              Center(
-                child: SizedBox(
-                  width: double.infinity,
-                  height: 54,
-                  child: ElevatedButton(
-                    onPressed: _onNextPressed,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: electricGreen,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                      shadowColor: electricGreen.withValues(alpha: 0.5),
-                      elevation: 8,
-                    ),
-                    child: Text(
-                      'Next',
-                      style: GoogleFonts.outfit(
-                        fontSize: 20,
-                        fontWeight: FontWeight.w700,
-                        color: Colors.black,
-                      ),
-                    ),
-                  ),
-                ),
+              const SizedBox(height: FixoraSpacing.xl),
+              FixoraPrimaryButton(
+                label: 'Next',
+                icon: Icons.arrow_forward_rounded,
+                onPressed: _onNextPressed,
               ),
-              
-              const SizedBox(height: 40),
             ],
           ),
         ),

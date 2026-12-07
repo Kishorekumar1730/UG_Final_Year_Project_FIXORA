@@ -1,5 +1,15 @@
 from fastapi import APIRouter
-from app.api.v1.endpoints import health, auth, users, services, bookings, provider_fulfillment, matching
+from app.api.v1.endpoints import (
+    health,
+    auth,
+    users,
+    services,
+    bookings,
+    provider_fulfillment,
+    matching,
+    notifications,
+    realtime,
+)
 
 api_router = APIRouter()
 
@@ -19,3 +29,7 @@ api_router.include_router(provider_fulfillment.router, prefix="/provider", tags=
 
 # Register Module 4: AI/ML & Provider Matching endpoints
 api_router.include_router(matching.router, prefix="/matching", tags=["Module 4: AI/ML & Provider Matching"])
+
+# Register Real-Time Sync & Persistent Notification endpoints
+api_router.include_router(notifications.router, tags=["Notifications & Device Tokens"])
+api_router.include_router(realtime.router, tags=["Real-Time WebSocket Sync"])

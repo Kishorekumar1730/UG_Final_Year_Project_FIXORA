@@ -1,10 +1,48 @@
+import re
 from typing import Optional
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, Field, field_validator
+
+
+_EMAIL_REGEX = re.compile(r"^[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}$")
+
+
+def _validate_email_address(value: str) -> str:
+    cleaned = value.strip().lower()
+    if ".." in cleaned or not _EMAIL_REGEX.match(cleaned):
+        raise ValueError("Invalid email address format.")
+    _, domain = cleaned.split("@", 1)
+    if domain.startswith(".") or domain.endswith(".") or domain.startswith("-") or domain.endswith("-"):
+        raise ValueError("Invalid email domain format.")
+    return cleaned
+
+
+def _validate_non_blank_name(value: str) -> str:
+    cleaned = value.strip()
+    if len(cleaned) < 2:
+        raise ValueError("Full name must contain at least 2 non-whitespace characters.")
+    return cleaned
+
+
+def _validate_phone_format(value: str) -> str:
+    cleaned = value.strip()
+    digits = re.sub(r"[^\d]", "", cleaned)
+    if not re.match(r"^\+?[0-9\s\-()]{7,20}$", cleaned) or not (7 <= len(digits) <= 15):
+        raise ValueError("Phone number must contain 7 to 15 digits with valid formatting.")
+    return cleaned
+
+
+def _validate_strong_password(value: str) -> str:
+    cleaned = value.strip()
+    if len(cleaned) < 6:
+        raise ValueError("Password must contain at least 6 non-whitespace characters.")
+    if not re.search(r"[A-Za-z]", cleaned) or not re.search(r"\d", cleaned):
+        raise ValueError("Password is too weak: include at least one letter and one digit.")
+    return value
 
 
 class CustomerRegisterRequest(BaseModel):
     """Payload schema for customer onboarding."""
-    email: EmailStr = Field(..., description="Unique customer email address")
+    email: str = Field(..., description="Unique customer email address")
     phone_number: str = Field(..., min_length=7, max_length=20, description="Unique phone number with optional country code")
     password: str = Field(..., min_length=6, description="Plaintext password to be salted and hashed via Bcrypt")
     full_name: str = Field(..., min_length=2, max_length=255, description="Customer full legal or display name")
@@ -14,10 +52,30 @@ class CustomerRegisterRequest(BaseModel):
     longitude: Optional[float] = Field(default=None, ge=-180.0, le=180.0, description="GPS longitude coordinate")
     emergency_contact: Optional[str] = Field(default=None, max_length=32, description="Optional secondary phone number")
 
+    @field_validator("email")
+    @classmethod
+    def check_email(cls, v: str) -> str:
+        return _validate_email_address(v)
+
+    @field_validator("full_name")
+    @classmethod
+    def check_full_name(cls, v: str) -> str:
+        return _validate_non_blank_name(v)
+
+    @field_validator("phone_number")
+    @classmethod
+    def check_phone(cls, v: str) -> str:
+        return _validate_phone_format(v)
+
+    @field_validator("password")
+    @classmethod
+    def check_password(cls, v: str) -> str:
+        return _validate_strong_password(v)
+
 
 class ProviderRegisterRequest(BaseModel):
     """Payload schema for service provider onboarding."""
-    email: EmailStr = Field(..., description="Unique technician/business email address")
+    email: str = Field(..., description="Unique technician/business email address")
     phone_number: str = Field(..., min_length=7, max_length=20, description="Unique phone number with optional country code")
     password: str = Field(..., min_length=6, description="Plaintext password to be salted and hashed via Bcrypt")
     full_name: str = Field(..., min_length=2, max_length=255, description="Technician legal full name")
@@ -31,11 +89,46 @@ class ProviderRegisterRequest(BaseModel):
     current_latitude: Optional[float] = Field(default=None, ge=-90.0, le=90.0, description="Initial GPS latitude")
     current_longitude: Optional[float] = Field(default=None, ge=-180.0, le=180.0, description="Initial GPS longitude")
 
+    @field_validator("email")
+    @classmethod
+    def check_email(cls, v: str) -> str:
+        return _validate_email_address(v)
+
+    @field_validator("full_name")
+    @classmethod
+    def check_full_name(cls, v: str) -> str:
+        return _validate_non_blank_name(v)
+
+    @field_validator("phone_number")
+    @classmethod
+    def check_phone(cls, v: str) -> str:
+        return _validate_phone_format(v)
+
+    @field_validator("password")
+    @classmethod
+    def check_password(cls, v: str) -> str:
+        return _validate_strong_password(v)
+
 
 class LoginRequest(BaseModel):
     """Payload schema for authenticating users via email or phone."""
     username: str = Field(..., min_length=3, description="Registered email address or phone number")
     password: str = Field(..., min_length=1, description="Account password")
+
+    @field_validator("username")
+    @classmethod
+    def check_username_not_blank(cls, v: str) -> str:
+        cleaned = v.strip()
+        if len(cleaned) < 3:
+            raise ValueError("Username must not be blank.")
+        return cleaned
+
+    @field_validator("password")
+    @classmethod
+    def check_password_not_blank(cls, v: str) -> str:
+        if not v or not v.strip():
+            raise ValueError("Password must not be blank.")
+        return v
 
 
 class TokenResponse(BaseModel):

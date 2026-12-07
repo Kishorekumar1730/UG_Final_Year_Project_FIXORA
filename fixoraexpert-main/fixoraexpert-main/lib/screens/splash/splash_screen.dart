@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import '../../theme/fixora_colors.dart';
 import 'package:flutter/services.dart';
 import '../../services/auth_service.dart';
 import '../../widgets/fixora_logo.dart';
@@ -105,20 +106,20 @@ class _SplashScreenState extends State<SplashScreen>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF052125),
+      backgroundColor: FixoraColors.primaryBackground,
       body: Stack(
         fit: StackFit.expand,
         children: [
-          // Deep Midnight Teal Radial Backdrop matching native launch background
+          // Clean White & Violet Radial Backdrop
           Container(
             decoration: const BoxDecoration(
               gradient: RadialGradient(
                 center: Alignment(0.0, -0.15),
                 radius: 1.08,
                 colors: [
-                  Color(0xFF0A343A),
-                  Color(0xFF052125),
-                  Color(0xFF031417),
+                  FixoraColors.secondaryBackground,
+                  FixoraColors.primaryBackground,
+                  FixoraColors.elevatedSurface,
                 ],
                 stops: [0.0, 0.62, 1.0],
               ),
@@ -179,9 +180,9 @@ class _SplashScreenState extends State<SplashScreen>
                                   shaderCallback: (bounds) =>
                                       const LinearGradient(
                                     colors: [
-                                      Color(0xFFFFF1DC),
-                                      Color(0xFFF2B66D),
-                                      Color(0xFFC77A3B),
+                                      Color(0xFFF5F5F5),
+                                      Color(0xFFFF8A3D),
+                                      Color(0xFFFF6B2C),
                                     ],
                                     begin: Alignment.topLeft,
                                     end: Alignment.bottomRight,
@@ -205,11 +206,11 @@ class _SplashScreenState extends State<SplashScreen>
                                 vertical: 6,
                               ),
                               decoration: BoxDecoration(
-                                color: const Color(0xFFC77A3B)
+                                color: const Color(0xFFFF6B2C)
                                     .withValues(alpha: 0.14),
                                 borderRadius: BorderRadius.circular(24),
                                 border: Border.all(
-                                  color: const Color(0xFFF2B66D)
+                                  color: const Color(0xFFFF8A3D)
                                       .withValues(alpha: 0.45),
                                 ),
                               ),
@@ -218,7 +219,7 @@ class _SplashScreenState extends State<SplashScreen>
                                 children: [
                                   Icon(
                                     Icons.verified_rounded,
-                                    color: Color(0xFF14B8A6),
+                                    color: Color(0xFFFF6B2C),
                                     size: 14,
                                   ),
                                   SizedBox(width: 7),
@@ -259,7 +260,7 @@ class _SplashScreenState extends State<SplashScreen>
                               backgroundColor:
                                   Colors.white.withValues(alpha: 0.10),
                               valueColor: const AlwaysStoppedAnimation<Color>(
-                                Color(0xFFF2B66D),
+                                Color(0xFFFF6B2C),
                               ),
                             ),
                           ),
@@ -301,13 +302,13 @@ class _ProviderSplashHudPainter extends CustomPainter {
     final ringPaint = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.0
-      ..color = const Color(0xFF14B8A6).withValues(alpha: 0.12);
+      ..color = const Color(0xFFFF6B2C).withValues(alpha: 0.12);
 
     canvas.drawCircle(center, size.width * 0.30, ringPaint);
     canvas.drawCircle(
       center,
       size.width * 0.42,
-      ringPaint..color = const Color(0xFFC77A3B).withValues(alpha: 0.08),
+      ringPaint..color = FixoraColors.accentLight.withValues(alpha: 0.10),
     );
 
     // Segmented rotating calibration arcs
@@ -315,7 +316,7 @@ class _ProviderSplashHudPainter extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..strokeWidth = 2.0
       ..strokeCap = StrokeCap.round
-      ..color = const Color(0xFFF2B66D).withValues(alpha: 0.28);
+      ..color = FixoraColors.primaryAccent.withValues(alpha: 0.28);
 
     final innerRect = Rect.fromCircle(center: center, radius: size.width * 0.25);
     final angle = progress * 2 * math.pi;
@@ -326,7 +327,7 @@ class _ProviderSplashHudPainter extends CustomPainter {
       angle + math.pi,
       math.pi * 0.35,
       false,
-      arcPaint..color = const Color(0xFF14B8A6).withValues(alpha: 0.30),
+      arcPaint..color = FixoraColors.secondaryAccent.withValues(alpha: 0.26),
     );
   }
 

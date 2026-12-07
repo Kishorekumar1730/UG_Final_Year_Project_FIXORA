@@ -1,9 +1,17 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:speech_to_text/speech_to_text.dart';
 import 'package:speech_to_text/speech_recognition_result.dart';
+import 'package:speech_to_text/speech_to_text.dart';
+import '../../theme/fixora_colors.dart';
+import '../../theme/fixora_spacing.dart';
+import '../../theme/fixora_typography.dart';
+import '../../utils/page_transitions.dart';
+import '../../widgets/fixora_buttons.dart';
+import '../../widgets/fixora_card.dart';
+import '../../widgets/fixora_common.dart';
+import '../../widgets/fixora_dialogs.dart';
+import '../../widgets/fixora_input_field.dart';
 import 'custom_request_success_screen.dart';
 
 class AddOwnServiceScreen extends StatefulWidget {
@@ -15,12 +23,12 @@ class AddOwnServiceScreen extends StatefulWidget {
 
 class _AddOwnServiceScreenState extends State<AddOwnServiceScreen> {
   final TextEditingController _textController = TextEditingController();
-  
+  final ImagePicker _picker = ImagePicker();
+  final SpeechToText _speechToText = SpeechToText();
+
   bool _isRecording = false;
   bool _speechEnabled = false;
   File? _imageFile;
-  final ImagePicker _picker = ImagePicker();
-  final SpeechToText _speechToText = SpeechToText();
 
   @override
   void initState() {
@@ -28,23 +36,19 @@ class _AddOwnServiceScreenState extends State<AddOwnServiceScreen> {
     _initSpeech();
   }
 
-  void _initSpeech() async {
+  Future<void> _initSpeech() async {
     _speechEnabled = await _speechToText.initialize();
-    setState(() {});
+    if (mounted) setState(() {});
   }
 
-  void _startListening() async {
+  Future<void> _startListening() async {
     await _speechToText.listen(onResult: _onSpeechResult);
-    setState(() {
-      _isRecording = true;
-    });
+    if (mounted) setState(() => _isRecording = true);
   }
 
-  void _stopListening() async {
+  Future<void> _stopListening() async {
     await _speechToText.stop();
-    setState(() {
-      _isRecording = false;
-    });
+    if (mounted) setState(() => _isRecording = false);
   }
 
   void _onSpeechResult(SpeechRecognitionResult result) {
@@ -60,293 +64,276 @@ class _AddOwnServiceScreenState extends State<AddOwnServiceScreen> {
   }
 
   Future<void> _pickImage() async {
-    showModalBottomSheet(
+    await FixoraBottomSheet.show(
       context: context,
-      backgroundColor: const Color(0xFF151515),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
-      ),
-      builder: (context) {
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                ListTile(
-                  leading: const Icon(Icons.camera_alt_rounded, color: Colors.white),
-                  title: Text('Take Photo', style: GoogleFonts.outfit(color: Colors.white)),
-                  onTap: () async {
-                    Navigator.pop(context);
-                    try {
-                      final XFile? pickedFile = await _picker.pickImage(source: ImageSource.camera);
-                      if (pickedFile != null) setState(() => _imageFile = File(pickedFile.path));
-                    } catch (e) {
-                      debugPrint("Error picking camera: $e");
-                    }
-                  },
-                ),
-                ListTile(
-                  leading: const Icon(Icons.photo_library_rounded, color: Colors.white),
-                  title: Text('Choose from Gallery', style: GoogleFonts.outfit(color: Colors.white)),
-                  onTap: () async {
-                    Navigator.pop(context);
-                    try {
-                      final XFile? pickedFile = await _picker.pickImage(source: ImageSource.gallery);
-                      if (pickedFile != null) setState(() => _imageFile = File(pickedFile.path));
-                    } catch (e) {
-                      debugPrint("Error picking gallery: $e");
-                    }
-                  },
-                ),
-              ],
+      builder: (sheetCtx) => Padding(
+        padding: const EdgeInsets.fromLTRB(
+          FixoraSpacing.lg,
+          0,
+          FixoraSpacing.lg,
+          FixoraSpacing.lg,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('Attach Photo', style: FixoraTypography.titleLarge),
+            const SizedBox(height: FixoraSpacing.sm),
+            FixoraCard(
+              onTap: () async {
+                Navigator.pop(sheetCtx);
+                try {
+                  final pickedFile = await _picker.pickImage(
+                    source: ImageSource.camera,
+                  );
+                  if (pickedFile != null && mounted) {
+                    setState(() => _imageFile = File(pickedFile.path));
+                  }
+                } catch (e) {
+                  debugPrint('Error picking camera: $e');
+                }
+              },
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.camera_alt_rounded,
+                    color: FixoraColors.primaryAccent,
+                  ),
+                  const SizedBox(width: FixoraSpacing.md),
+                  Text('Take Photo', style: FixoraTypography.titleMedium),
+                ],
+              ),
             ),
-          ),
-        );
-      }
+            const SizedBox(height: FixoraSpacing.sm),
+            FixoraCard(
+              onTap: () async {
+                Navigator.pop(sheetCtx);
+                try {
+                  final pickedFile = await _picker.pickImage(
+                    source: ImageSource.gallery,
+                  );
+                  if (pickedFile != null && mounted) {
+                    setState(() => _imageFile = File(pickedFile.path));
+                  }
+                } catch (e) {
+                  debugPrint('Error picking gallery: $e');
+                }
+              },
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.photo_library_rounded,
+                    color: FixoraColors.primaryAccent,
+                  ),
+                  const SizedBox(width: FixoraSpacing.md),
+                  Text(
+                    'Choose from Gallery',
+                    style: FixoraTypography.titleMedium,
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
   void _proceedToNext() {
     Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (context) => const CustomRequestSuccessScreen(),
+      SmoothPageRoute(
+        page: const CustomRequestSuccessScreen(),
       ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFF0F0F0F),
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Colors.white),
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-        title: Text(
-          'Describe Service',
-          style: GoogleFonts.outfit(
-            color: Colors.white,
-            fontSize: 20,
-            fontWeight: FontWeight.w500,
-          ),
-        ),
-      ),
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24.0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              const SizedBox(height: 10),
-              Text(
-                'What do you need help with?',
-                textAlign: TextAlign.center,
-                style: GoogleFonts.outfit(
-                  fontSize: 24,
-                  fontWeight: FontWeight.w700,
-                  color: Colors.white,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                'Type your request or use voice to describe the problem.',
-                textAlign: TextAlign.center,
-                style: GoogleFonts.outfit(
-                  fontSize: 14,
-                  color: Colors.white60,
-                ),
-              ),
-              const SizedBox(height: 40),
+    final horizontalPad = FixoraSpacing.horizontalPadding(context);
 
-              // Text Input
-              Container(
-                decoration: BoxDecoration(
-                  color: const Color(0xFF151515),
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(
-                    color: const Color(0xFF00E5FF).withValues(alpha: 0.3),
-                    width: 1,
-                  ),
-                ),
-                child: TextField(
-                  controller: _textController,
-                  maxLines: 5,
-                  style: GoogleFonts.outfit(color: Colors.white),
-                  decoration: InputDecoration(
-                    hintText: 'E.g., I need someone to fix my broken window glasses...',
-                    hintStyle: GoogleFonts.outfit(color: Colors.white38),
-                    border: InputBorder.none,
-                    contentPadding: const EdgeInsets.all(16),
-                  ),
-                ),
+    return Scaffold(
+      backgroundColor: FixoraColors.primaryBackground,
+      appBar: const FixoraAppBar(title: 'Custom Request'),
+      body: SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          padding: EdgeInsets.all(horizontalPad),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const FixoraPageHeader(
+                eyebrow: 'BESPOKE SERVICE',
+                title: 'Describe Your Need',
+                subtitle:
+                    'Type or use voice dictation and attach an optional photo for our dispatch team.',
               ),
-              
-              const SizedBox(height: 40),
-              
-              // Upload image
-              GestureDetector(
-                onTap: _pickImage,
-                child: Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF151515),
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: const Color(0xFF00E5FF).withValues(alpha: 0.3)),
-                  ),
-                  child: _imageFile != null
-                      ? ClipRRect(
-                          borderRadius: BorderRadius.circular(8),
-                          child: Stack(
-                            alignment: Alignment.topRight,
-                            children: [
-                              Image.file(
-                                _imageFile!,
-                                height: 200,
-                                width: double.infinity,
-                                fit: BoxFit.cover,
-                              ),
-                              Padding(
-                                padding: const EdgeInsets.all(8.0),
-                                child: GestureDetector(
-                                  onTap: () {
-                                    setState(() {
-                                      _imageFile = null;
-                                    });
-                                  },
-                                  child: Container(
-                                    padding: const EdgeInsets.all(4),
-                                    decoration: BoxDecoration(
-                                      color: Colors.black.withValues(alpha: 0.6),
-                                      shape: BoxShape.circle,
-                                    ),
-                                    child: const Icon(Icons.close, color: Colors.white, size: 18),
-                                  ),
+              const SizedBox(height: FixoraSpacing.lg),
+              FixoraCard(
+                padding: const EdgeInsets.all(FixoraSpacing.md),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          'Service Description',
+                          style: FixoraTypography.labelMedium.copyWith(
+                            color: FixoraColors.textSecondary,
+                          ),
+                        ),
+                        if (_isRecording)
+                          Text(
+                            'Listening...',
+                            style: FixoraTypography.caption.copyWith(
+                              color: FixoraColors.primaryAccent,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: FixoraSpacing.xs),
+                    Stack(
+                      children: [
+                        FixoraInputField(
+                          controller: _textController,
+                          hintText:
+                              'E.g., Unusual rattling near front axle or kitchen sink leak...',
+                          maxLines: 5,
+                        ),
+                        Positioned(
+                          bottom: 10,
+                          right: 10,
+                          child: GestureDetector(
+                            onTapDown: (_) {
+                              if (_speechEnabled) {
+                                _startListening();
+                              } else {
+                                setState(() => _isRecording = true);
+                              }
+                            },
+                            onTapUp: (_) => _stopListening(),
+                            onTapCancel: _stopListening,
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 180),
+                              padding: EdgeInsets.all(_isRecording ? 11 : 8),
+                              decoration: BoxDecoration(
+                                color: _isRecording
+                                    ? FixoraColors.primaryAccent
+                                    : FixoraColors.elevatedSurface,
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: _isRecording
+                                      ? FixoraColors.primaryAccent
+                                      : FixoraColors.border,
                                 ),
                               ),
-                            ],
+                              child: Icon(
+                                Icons.mic_rounded,
+                                color: _isRecording
+                                    ? Colors.white
+                                    : FixoraColors.primaryAccent,
+                                size: 20,
+                              ),
+                            ),
                           ),
-                        )
-                      : Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Expanded(
-                        child: Text(
-                          'Upload picture (Optional)',
-                          style: GoogleFonts.outfit(
-                            color: Colors.white60,
-                            fontSize: 16,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
                         ),
-                      ),
-                      const Icon(
-                        Icons.camera_alt_outlined, 
-                        color: Colors.white60
-                      ),
-                    ],
-                  ),
+                      ],
+                    ),
+                    const SizedBox(height: FixoraSpacing.xs),
+                    Text(
+                      'Hold the microphone button to speak your issue.',
+                      style: FixoraTypography.caption,
+                    ),
+                  ],
                 ),
               ),
-              
-              const SizedBox(height: 40),
-              
-              // OR Divider
-              Row(
-                children: [
-                  const Expanded(child: Divider(color: Colors.white24, thickness: 1)),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: Text(
-                      'OR',
-                      style: GoogleFonts.outfit(color: Colors.white60, fontSize: 14, fontWeight: FontWeight.w600),
-                    ),
-                  ),
-                  const Expanded(child: Divider(color: Colors.white24, thickness: 1)),
-                ],
-              ),
-              
-              const SizedBox(height: 40),
-
-              // Voice Recording Button
-              GestureDetector(
-                onTapDown: (_) {
-                  if (_speechEnabled) {
-                    _startListening();
-                  } else {
-                    setState(() => _isRecording = true);
-                  }
-                },
-                onTapUp: (_) => _stopListening(),
-                onTapCancel: () => _stopListening(),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 200),
-                  height: _isRecording ? 100 : 120,
-                  width: _isRecording ? 100 : 120,
-                  decoration: BoxDecoration(
-                    color: _isRecording 
-                        ? const Color(0xFFFF5A00) 
-                        : const Color(0xFFFF5A00).withValues(alpha: 0.1),
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: const Color(0xFFFF5A00),
-                      width: 2,
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: const Color(0xFFFF5A00).withValues(alpha: _isRecording ? 0.6 : 0.2),
-                        blurRadius: _isRecording ? 30 : 15,
-                        spreadRadius: _isRecording ? 5 : 2,
-                      )
-                    ],
-                  ),
-                  child: Center(
-                    child: Icon(
-                      Icons.mic_rounded,
-                      size: 48,
-                      color: _isRecording ? Colors.black : const Color(0xFFFF5A00),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
+              const SizedBox(height: FixoraSpacing.lg),
               Text(
-                _isRecording ? 'Listening...' : 'Hold to Speak',
-                style: GoogleFonts.outfit(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w500,
-                  color: _isRecording ? const Color(0xFFFF5A00) : Colors.white60,
-                ),
+                'REFERENCE IMAGE (OPTIONAL)',
+                style: FixoraTypography.eyebrow,
               ),
-
-              const SizedBox(height: 60),
-
-              // Next Button
-              SizedBox(
-                width: double.infinity,
-                height: 54,
-                child: ElevatedButton(
-                  onPressed: _proceedToNext,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF00E5FF),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                    elevation: 8,
-                    shadowColor: const Color(0xFF00E5FF).withValues(alpha: 0.5),
-                  ),
-                  child: Text(
-                    'Next',
-                    style: GoogleFonts.outfit(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w700,
-                      color: Colors.black,
-                    ),
-                  ),
-                ),
+              const SizedBox(height: FixoraSpacing.xs),
+              FixoraCard(
+                onTap: _pickImage,
+                padding: const EdgeInsets.all(FixoraSpacing.md),
+                child: _imageFile != null
+                    ? ClipRRect(
+                        borderRadius: BorderRadius.circular(
+                          FixoraSpacing.radiusSm,
+                        ),
+                        child: Stack(
+                          alignment: Alignment.topRight,
+                          children: [
+                            Image.file(
+                              _imageFile!,
+                              height: 190,
+                              width: double.infinity,
+                              fit: BoxFit.cover,
+                            ),
+                            Padding(
+                              padding: const EdgeInsets.all(8.0),
+                              child: FixoraIconButton(
+                                icon: Icons.close_rounded,
+                                size: 34,
+                                iconSize: 16,
+                                isCircular: true,
+                                backgroundColor: FixoraColors.primaryBackground
+                                    .withValues(alpha: 0.8),
+                                onPressed: () =>
+                                    setState(() => _imageFile = null),
+                              ),
+                            ),
+                          ],
+                        ),
+                      )
+                    : Row(
+                        children: [
+                          Container(
+                            width: 44,
+                            height: 44,
+                            decoration: BoxDecoration(
+                              color: FixoraColors.elevatedSurface,
+                              borderRadius: BorderRadius.circular(
+                                FixoraSpacing.radiusSm,
+                              ),
+                            ),
+                            child: const Icon(
+                              Icons.add_a_photo_outlined,
+                              color: FixoraColors.primaryAccent,
+                              size: 20,
+                            ),
+                          ),
+                          const SizedBox(width: FixoraSpacing.md),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Upload photo',
+                                  style: FixoraTypography.titleMedium.copyWith(
+                                    fontSize: 15,
+                                  ),
+                                ),
+                                Text(
+                                  'Camera or photo library',
+                                  style: FixoraTypography.caption,
+                                ),
+                              ],
+                            ),
+                          ),
+                          const Icon(
+                            Icons.chevron_right_rounded,
+                            color: FixoraColors.textMuted,
+                          ),
+                        ],
+                      ),
+              ),
+              const SizedBox(height: FixoraSpacing.xxl),
+              FixoraPrimaryButton(
+                label: 'Submit Request',
+                icon: Icons.send_rounded,
+                onPressed: _proceedToNext,
               ),
             ],
           ),

@@ -84,7 +84,7 @@ class FixoraApiClient {
         'password': password,
       }).timeout(const Duration(seconds: 8));
 
-      final Map<String, dynamic> body = jsonDecode(response.body);
+      final Map<String, dynamic> body = _tryDecode(response.body);
 
       if (response.statusCode == 200 && body['success'] == true) {
         final data = body['data'];
@@ -101,7 +101,7 @@ class FixoraApiClient {
       } else {
         return {
           'success': false,
-          'message': body['detail'] ?? body['message'] ?? 'Authentication failed.',
+          'message': _extractError(body, response.statusCode, 'Authentication failed.'),
         };
       }
     } catch (e) {
@@ -114,13 +114,34 @@ class FixoraApiClient {
     }
   }
 
+  static Map<String, dynamic> _tryDecode(String raw) {
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is Map<String, dynamic>) return decoded;
+    } catch (_) {}
+    return <String, dynamic>{};
+  }
+
+  static String _extractError(
+      Map<String, dynamic> body, int statusCode, String fallback) {
+    if (body['details'] is List && (body['details'] as List).isNotEmpty) {
+      final first = (body['details'] as List).first;
+      if (first is Map && first['msg'] is String) {
+        return (first['msg'] as String).replaceFirst('Value error, ', '');
+      }
+    }
+    final detail = body['detail'] ?? body['message'];
+    if (detail is String && detail.isNotEmpty) return detail;
+    return '$fallback ($statusCode)';
+  }
+
   /// Register technician with FIXORA FastAPI Backend
   static Future<Map<String, dynamic>> registerProvider(Map<String, dynamic> payload) async {
     try {
       final response = await post('/auth/provider/register', payload)
           .timeout(const Duration(seconds: 8));
 
-      final Map<String, dynamic> body = jsonDecode(response.body);
+      final Map<String, dynamic> body = _tryDecode(response.body);
 
       if (response.statusCode == 201 && body['success'] == true) {
         final data = body['data'];
@@ -131,16 +152,22 @@ class FixoraApiClient {
           'token': token,
           'userId': data['user_id'],
           'role': data['role'],
+          'email': data['email'],
+          'fullName': data['full_name'],
         };
       } else if (response.statusCode == 409) {
         return {
           'success': false,
-          'message': body['detail'] ?? 'An expert account with this email or phone number already exists.',
+          'message': _extractError(
+            body,
+            response.statusCode,
+            'An expert account with this email or phone number already exists.',
+          ),
         };
       } else {
         return {
           'success': false,
-          'message': body['detail'] ?? body['message'] ?? 'Registration failed.',
+          'message': _extractError(body, response.statusCode, 'Registration failed.'),
         };
       }
     } catch (e) {
@@ -153,36 +180,128 @@ class FixoraApiClient {
     }
   }
 
-  /// Update provider operational profile on FIXORA Backend
-  static Future<bool> updateProviderProfile(Map<String, dynamic> payload) async {
+  /// Fetch authenticated user + nested provider_profile via GET /users/me
+  static Future<Map<String, dynamic>?> fetchCurrentUserProfile() async {
+    try {
+      final token = await getToken();
+      if (token == null || token.isEmpty) return null;
+      final response = await get('/users/me').timeout(const Duration(seconds: 6));
+      if (response.statusCode == 200) {
+        final body = _tryDecode(response.body);
+        if (body['success'] == true && body['data'] is Map<String, dynamic>) {
+          return Map<String, dynamic>.from(body['data'] as Map<String, dynamic>);
+        }
+      } else if (response.statusCode == 401) {
+        await clearToken();
+      }
+    } catch (e) {
+      debugPrint('[FixoraApiClient] fetchCurrentUserProfile note: $e');
+    }
+    return null;
+  }
+
+  /// Fetch provider service capabilities
+  static Future<List<Map<String, dynamic>>> fetchCapabilities() async {
+    try {
+      final response = await get('/provider/capabilities')
+          .timeout(const Duration(seconds: 6));
+      if (response.statusCode == 200) {
+        final body = _tryDecode(response.body);
+        if (body['success'] == true && body['data'] is List) {
+          return List<Map<String, dynamic>>.from(body['data'] as List);
+        }
+      }
+    } catch (e) {
+      debugPrint('[FixoraApiClient] fetchCapabilities note: $e');
+    }
+    return [];
+  }
+
+  /// Update provider service capabilities from service slugs
+  static Future<Map<String, dynamic>> updateCapabilities(
+      List<String> serviceSlugs) async {
+    try {
+      final response = await put('/provider/capabilities', {
+        'service_slugs': serviceSlugs,
+      }).timeout(const Duration(seconds: 6));
+      final body = _tryDecode(response.body);
+      if (response.statusCode == 200 && body['success'] == true) {
+        return {'success': true, 'data': body['data']};
+      }
+      return {
+        'success': false,
+        'message': _extractError(body, response.statusCode, 'Failed to update skills.'),
+      };
+    } catch (e) {
+      return {'success': false, 'message': 'Network error updating skills.', 'networkError': true};
+    }
+  }
+
+  /// Update provider operational profile on FIXORA Backend with error details
+  static Future<Map<String, dynamic>> updateProviderProfileDetailed(
+      Map<String, dynamic> payload) async {
     try {
       final response = await put('/users/provider/profile', payload)
           .timeout(const Duration(seconds: 6));
-      return response.statusCode == 200;
+      final body = _tryDecode(response.body);
+      if (response.statusCode == 200) {
+        return {'success': true, 'data': body['data']};
+      }
+      return {
+        'success': false,
+        'message': _extractError(body, response.statusCode, 'Profile update failed.'),
+      };
     } catch (e) {
       debugPrint('[FixoraApiClient] Update provider profile note: $e');
-      return false;
+      return {
+        'success': false,
+        'message': 'Network error updating profile.',
+        'networkError': true,
+      };
     }
+  }
+
+  /// Update provider operational profile on FIXORA Backend
+  static Future<bool> updateProviderProfile(Map<String, dynamic> payload) async {
+    final res = await updateProviderProfileDetailed(payload);
+    return res['success'] == true;
   }
 
   // ===========================================================================
   // MODULE 3: PROVIDER OPERATIONS & FULFILMENT API CLIENT
   // ===========================================================================
 
-  /// Toggle technician online / offline availability in FIXORA database
-  static Future<bool> setAvailability(bool isOnline) async {
+  /// Toggle technician online / offline availability in FIXORA database with error details
+  static Future<Map<String, dynamic>> setAvailabilityDetailed(bool isOnline) async {
     try {
       final response = await put('/provider/availability', {'is_online': isOnline})
           .timeout(const Duration(seconds: 6));
-      return response.statusCode == 200;
+      final body = _tryDecode(response.body);
+      if (response.statusCode == 200) {
+        return {'success': true, 'data': body['data']};
+      }
+      return {
+        'success': false,
+        'message': _extractError(body, response.statusCode, 'Could not update availability.'),
+      };
     } catch (e) {
       debugPrint('[FixoraApiClient] setAvailability note: $e');
-      return false;
+      return {
+        'success': false,
+        'message': 'Network error updating availability.',
+        'networkError': true,
+      };
     }
   }
 
-  /// Update operating locality and geofence radius on FIXORA backend
-  static Future<bool> updateServiceArea({
+  /// Toggle technician online / offline availability in FIXORA database
+  static Future<bool> setAvailability(bool isOnline) async {
+    final res = await setAvailabilityDetailed(isOnline);
+    return res['success'] == true;
+  }
+
+  /// Update operating locality and geofence radius on FIXORA backend with error details
+  static Future<Map<String, dynamic>> updateServiceAreaDetailed({
     required String locality,
     required int radiusKm,
     double? latitude,
@@ -197,11 +316,38 @@ class FixoraApiClient {
       };
       final response = await put('/provider/service-area', payload)
           .timeout(const Duration(seconds: 6));
-      return response.statusCode == 200;
+      final body = _tryDecode(response.body);
+      if (response.statusCode == 200) {
+        return {'success': true, 'data': body['data']};
+      }
+      return {
+        'success': false,
+        'message': _extractError(body, response.statusCode, 'Failed to update service area.'),
+      };
     } catch (e) {
       debugPrint('[FixoraApiClient] updateServiceArea note: $e');
-      return false;
+      return {
+        'success': false,
+        'message': 'Network error updating service area.',
+        'networkError': true,
+      };
     }
+  }
+
+  /// Update operating locality and geofence radius on FIXORA backend
+  static Future<bool> updateServiceArea({
+    required String locality,
+    required int radiusKm,
+    double? latitude,
+    double? longitude,
+  }) async {
+    final res = await updateServiceAreaDetailed(
+      locality: locality,
+      radiusKm: radiusKm,
+      latitude: latitude,
+      longitude: longitude,
+    );
+    return res['success'] == true;
   }
 
   /// Fetch real-time provider dashboard operational statistics
@@ -221,55 +367,81 @@ class FixoraApiClient {
     return null;
   }
 
-  /// Stream incoming unassigned service requests eligible for technician acceptance
-  static Future<List<Map<String, dynamic>>> fetchAvailableRequests({int limit = 50}) async {
+  static Future<Map<String, dynamic>> fetchAvailableRequestsDetailed(
+      {int limit = 50}) async {
     try {
       final response = await get('/provider/bookings/requests?limit=$limit')
           .timeout(const Duration(seconds: 8));
-      if (response.statusCode == 200) {
-        final body = jsonDecode(response.body);
-        if (body['success'] == true && body['data'] is List) {
-          return List<Map<String, dynamic>>.from(body['data']);
-        }
+      final body = _tryDecode(response.body);
+      if (response.statusCode == 200 && body['success'] == true && body['data'] is List) {
+        return {
+          'success': true,
+          'items': List<Map<String, dynamic>>.from(body['data'] as List),
+        };
       }
+      return {
+        'success': false,
+        'items': <Map<String, dynamic>>[],
+        'message': _extractError(body, response.statusCode, 'Failed to fetch requests.'),
+      };
     } catch (e) {
       debugPrint('[FixoraApiClient] fetchAvailableRequests note: $e');
+      return {'success': false, 'items': <Map<String, dynamic>>[], 'networkError': true};
     }
-    return [];
+  }
+
+  /// Stream incoming unassigned service requests eligible for technician acceptance
+  static Future<List<Map<String, dynamic>>> fetchAvailableRequests({int limit = 50}) async {
+    final res = await fetchAvailableRequestsDetailed(limit: limit);
+    return List<Map<String, dynamic>>.from(res['items'] as List);
+  }
+
+  static Future<Map<String, dynamic>> fetchActiveBookingsDetailed() async {
+    try {
+      final response = await get('/provider/bookings/active')
+          .timeout(const Duration(seconds: 8));
+      final body = _tryDecode(response.body);
+      if (response.statusCode == 200 && body['success'] == true && body['data'] is List) {
+        return {
+          'success': true,
+          'items': List<Map<String, dynamic>>.from(body['data'] as List),
+        };
+      }
+      return {'success': false, 'items': <Map<String, dynamic>>[]};
+    } catch (e) {
+      debugPrint('[FixoraApiClient] fetchActiveBookings note: $e');
+      return {'success': false, 'items': <Map<String, dynamic>>[], 'networkError': true};
+    }
   }
 
   /// Fetch in-flight bookings assigned to this technician
   static Future<List<Map<String, dynamic>>> fetchActiveBookings() async {
+    final res = await fetchActiveBookingsDetailed();
+    return List<Map<String, dynamic>>.from(res['items'] as List);
+  }
+
+  static Future<Map<String, dynamic>> fetchBookingHistoryDetailed() async {
     try {
-      final response = await get('/provider/bookings/active')
+      final response = await get('/provider/bookings/history')
           .timeout(const Duration(seconds: 8));
-      if (response.statusCode == 200) {
-        final body = jsonDecode(response.body);
-        if (body['success'] == true && body['data'] is List) {
-          return List<Map<String, dynamic>>.from(body['data']);
-        }
+      final body = _tryDecode(response.body);
+      if (response.statusCode == 200 && body['success'] == true && body['data'] is List) {
+        return {
+          'success': true,
+          'items': List<Map<String, dynamic>>.from(body['data'] as List),
+        };
       }
+      return {'success': false, 'items': <Map<String, dynamic>>[]};
     } catch (e) {
-      debugPrint('[FixoraApiClient] fetchActiveBookings note: $e');
+      debugPrint('[FixoraApiClient] fetchBookingHistory note: $e');
+      return {'success': false, 'items': <Map<String, dynamic>>[], 'networkError': true};
     }
-    return [];
   }
 
   /// Fetch historical completed jobs for this technician
   static Future<List<Map<String, dynamic>>> fetchBookingHistory() async {
-    try {
-      final response = await get('/provider/bookings/history')
-          .timeout(const Duration(seconds: 8));
-      if (response.statusCode == 200) {
-        final body = jsonDecode(response.body);
-        if (body['success'] == true && body['data'] is List) {
-          return List<Map<String, dynamic>>.from(body['data']);
-        }
-      }
-    } catch (e) {
-      debugPrint('[FixoraApiClient] fetchBookingHistory note: $e');
-    }
-    return [];
+    final res = await fetchBookingHistoryDetailed();
+    return List<Map<String, dynamic>>.from(res['items'] as List);
   }
 
   /// Retrieve full details for a specific booking

@@ -1,8 +1,10 @@
+import asyncio
 import os
 import time
 from contextlib import asynccontextmanager
 from typing import AsyncGenerator
 from fastapi import FastAPI, Request, status
+from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -31,6 +33,15 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     """
     os.makedirs(settings.STATIC_UPLOADS_DIR, exist_ok=True)
     ml_present = os.path.exists(settings.ML_MODEL_PATH)
+    try:
+        from app.services.realtime_service import realtime_manager
+        from app.core.database import engine
+        from app.models import Base
+
+        realtime_manager.set_event_loop(asyncio.get_running_loop())
+        Base.metadata.create_all(bind=engine)
+    except Exception as exc:
+        logger.warning(f"Startup DB/Realtime init note: {exc}")
 
     logger.info(f"=== Starting {settings.PROJECT_NAME} ===")
     logger.info(
@@ -105,15 +116,19 @@ async def security_and_observability_middleware(request: Request, call_next):
 @app.exception_handler(RequestValidationError)
 async def validation_exception_handler(request: Request, exc: RequestValidationError):
     """Transforms Pydantic validation errors into a standardized JSON response."""
-    logger.warning(f"Request validation failure on {request.url.path}: {exc.errors()}")
+    sanitized_errors = jsonable_encoder(
+        exc.errors(),
+        custom_encoder={Exception: lambda err: str(err)},
+    )
+    logger.warning(f"Request validation failure on {request.url.path}: {sanitized_errors}")
     return JSONResponse(
         status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
         content={
             "success": False,
             "error_code": "VALIDATION_ERROR",
             "message": "Input validation failed on one or more request parameters.",
-            "details": exc.errors()
-        }
+            "details": sanitized_errors,
+        },
     )
 
 

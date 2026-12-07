@@ -86,6 +86,99 @@ class TechnicianService {
   static TechnicianModel? _inMemorySession;
   static TechnicianModel? get currentSessionSync => _inMemorySession;
 
+  static List<String> mapSpecializationsToSlugs(List<String> specs) {
+    final slugs = <String>{};
+    for (final s in specs) {
+      final lower = s.toLowerCase();
+      if (lower.contains('electric')) {
+        slugs.addAll(['electrical-repair', 'short-circuit-triage', 'ceiling-fan-repair']);
+      } else if (lower.contains('hvac') || lower.contains('ac')) {
+        slugs.add('ac-water-leakage');
+      } else if (lower.contains('plumb')) {
+        slugs.addAll(['pipe-leakage-fix', 'tap-valve-replacement']);
+      } else if (lower.contains('appliance')) {
+        slugs.addAll(['washing-machine-repair', 'refrigerator-cooling-check', 'ceiling-fan-repair']);
+      } else if (lower.contains('vehicle') || lower.contains('auto') || lower.contains('mechanic')) {
+        slugs.addAll([
+          'car-puncture-repair',
+          'car-breakdown-assistance',
+          'two-wheeler-repair',
+          'battery-jumpstart',
+          'brake-clutch-triage',
+        ]);
+      }
+    }
+    return slugs.toList();
+  }
+
+  static TechnicianModel _hydrateFromBackendUser(
+    Map<String, dynamic> userData,
+    List<Map<String, dynamic>> caps, {
+    TechnicianModel? existing,
+  }) {
+    final prof = userData['provider_profile'] as Map<String, dynamic>? ?? {};
+    final userId = userData['id'];
+    final profId = prof['id'];
+    final bool isOnline = prof['is_online'] == true;
+    final rawVer = (prof['verification_status'] ?? 'pending').toString().toLowerCase();
+    final mappedVer = (rawVer == 'verified' || rawVer == 'approved') ? 'approved' : rawVer;
+
+    final city = (prof['operating_city'] as String?) ?? 'Chennai';
+    final double lat = (prof['current_latitude'] as num?)?.toDouble() ??
+        existing?.latitude ??
+        13.0827;
+    final double lon = (prof['current_longitude'] as num?)?.toDouble() ??
+        existing?.longitude ??
+        80.2107;
+    final int radiusKm =
+        ((prof['service_radius_km'] as num?)?.round() ?? existing?.serviceRadiusKm ?? 15)
+            .clamp(1, 200);
+    final double expYears = (prof['experience_years'] as num?)?.toDouble() ?? 3.0;
+
+    final capSpecs = <String>{};
+    for (final c in caps) {
+      final catName = (c['category_name'] ?? c['service_name'] ?? '').toString();
+      if (catName.isNotEmpty) capSpecs.add(catName);
+    }
+
+    final existingAvail = existing?.availabilityStatus;
+    final resolvedAvail = isOnline
+        ? (existingAvail == 'BUSY' ? 'BUSY' : 'AVAILABLE')
+        : 'OFFLINE';
+
+    return TechnicianModel(
+      id: 'TECH-$userId',
+      displayId: existing?.displayId.isNotEmpty == true ? existing!.displayId : 'FXR-${profId ?? userId}',
+      fullName: (userData['full_name'] as String?) ?? existing?.fullName ?? 'Fixora Expert',
+      mobileNumber: (userData['phone_number'] as String?) ?? existing?.mobileNumber ?? '',
+      email: (userData['email'] as String?) ?? existing?.email ?? '',
+      passwordHash: existing?.passwordHash ?? '',
+      specializations: capSpecs.isNotEmpty
+          ? capSpecs.toList()
+          : (existing?.specializations ?? ['General Maintenance']),
+      experience: existing?.experience ?? '${expYears.toStringAsFixed(0)}+ Years',
+      serviceArea: {
+        'state': 'Tamil Nadu',
+        'city': city,
+        'locality': city,
+        'radiusKm': radiusKm,
+        'latitude': lat,
+        'longitude': lon,
+        if (profId != null) 'providerProfileId': profId,
+      },
+      documents: existing?.documents ?? const {},
+      mobileOtpVerified: true,
+      verificationStatus: mappedVer,
+      availabilityStatus: resolvedAvail,
+      latitude: lat,
+      longitude: lon,
+      serviceRadiusKm: radiusKm,
+      profileImageUrl: existing?.profileImageUrl,
+      createdAt: existing?.createdAt ?? DateTime.now().toIso8601String(),
+      updatedAt: DateTime.now().toIso8601String(),
+    );
+  }
+
   static Future<TechnicianModel?> getCurrentSession(
       {bool forceRemote = false}) async {
     if (_inMemorySession != null && !forceRemote) {
@@ -114,6 +207,18 @@ class TechnicianService {
       }
     }
 
+    if (forceRemote) {
+      final token = await FixoraApiClient.getToken();
+      if (token != null && token.isNotEmpty) {
+        final remoteUser = await FixoraApiClient.fetchCurrentUserProfile();
+        if (remoteUser != null && remoteUser['role'] == 'service_provider') {
+          final caps = await FixoraApiClient.fetchCapabilities();
+          localModel = _hydrateFromBackendUser(remoteUser, caps, existing: localModel);
+          await setCurrentSession(localModel);
+        }
+      }
+    }
+
     return localModel;
   }
 
@@ -137,17 +242,23 @@ class TechnicianService {
     final current = await getCurrentSession();
     if (current == null) return {'success': false, 'message': 'No session'};
 
+    // Sync explicit ONLINE/OFFLINE transitions to FIXORA Backend (keep BUSY local without going offline)
+    final token = await FixoraApiClient.getToken();
+    if (token != null && token.isNotEmpty && status != 'BUSY') {
+      final res = await FixoraApiClient.setAvailabilityDetailed(status == 'AVAILABLE');
+      if (res['success'] != true) {
+        return {
+          'success': false,
+          'message': res['message'] ?? 'Failed to update availability.',
+        };
+      }
+    }
+
     final updated = current.copyWith(
       availabilityStatus: status,
       updatedAt: DateTime.now().toIso8601String(),
     );
     await setCurrentSession(updated);
-
-    // Sync to FIXORA Backend
-    FixoraApiClient.setAvailability(status == 'AVAILABLE');
-    FixoraApiClient.updateProviderProfile({
-      'is_online': status == 'AVAILABLE',
-    });
 
     // Sync to all technicians cache
     final all = await getAllTechnicians();
@@ -173,6 +284,23 @@ class TechnicianService {
     final current = await getCurrentSession();
     if (current == null) return {'success': false, 'message': 'No session'};
 
+    // Sync to FIXORA Backend first when authenticated
+    final token = await FixoraApiClient.getToken();
+    if (token != null && token.isNotEmpty) {
+      final res = await FixoraApiClient.updateServiceAreaDetailed(
+        locality: locality,
+        radiusKm: radiusKm,
+        latitude: latitude,
+        longitude: longitude,
+      );
+      if (res['success'] != true) {
+        return {
+          'success': false,
+          'message': res['message'] ?? 'Failed to update service area.',
+        };
+      }
+    }
+
     final newArea = Map<String, dynamic>.from(current.serviceArea);
     newArea['locality'] = locality;
     newArea['radiusKm'] = radiusKm;
@@ -188,20 +316,6 @@ class TechnicianService {
     );
 
     await setCurrentSession(updated);
-
-    // Sync to FIXORA Backend
-    FixoraApiClient.updateServiceArea(
-      locality: locality,
-      radiusKm: radiusKm,
-      latitude: latitude,
-      longitude: longitude,
-    );
-    FixoraApiClient.updateProviderProfile({
-      'operating_city': locality,
-      'service_radius_km': radiusKm.toDouble(),
-      if (latitude != null) 'current_latitude': latitude,
-      if (longitude != null) 'current_longitude': longitude,
-    });
 
     // Also update in all technicians cache
     final all = await getAllTechnicians();
@@ -232,8 +346,11 @@ class TechnicianService {
     );
 
     if (backendRes['success'] == true) {
+      final remoteUser = await FixoraApiClient.fetchCurrentUserProfile();
+      final caps = await FixoraApiClient.fetchCapabilities();
+
       final all = await getAllTechnicians();
-      var tech = all.cast<TechnicianModel?>().firstWhere(
+      final cachedExisting = all.cast<TechnicianModel?>().firstWhere(
             (t) =>
                 t!.mobileNumber == cleanId ||
                 t.email.toLowerCase() == cleanId ||
@@ -241,38 +358,44 @@ class TechnicianService {
             orElse: () => null,
           );
 
-      if (tech == null) {
-        tech = TechnicianModel(
-          id: 'TECH-${backendRes['userId']}',
-          displayId: 'FXR-0${backendRes['userId']}',
-          fullName: backendRes['fullName'] ?? identifier.split('@')[0],
-          mobileNumber: identifier.contains('@') ? '9876543210' : identifier,
-          email: backendRes['email'] ?? identifier,
-          passwordHash: hash,
-          specializations: ['General Maintenance'],
-          experience: '5+ Years',
-          serviceArea: {
-            'state': 'Tamil Nadu',
-            'city': 'Chennai',
-            'locality': 'Chennai',
-            'radiusKm': 15,
-            'latitude': 13.0827,
-            'longitude': 80.2107,
-          },
-          verificationStatus: 'approved',
-          availabilityStatus: 'AVAILABLE',
-          latitude: 13.0827,
-          longitude: 80.2107,
-          serviceRadiusKm: 15,
-          documents: const {},
-          mobileOtpVerified: true,
-          createdAt: DateTime.now().toIso8601String(),
-          updatedAt: DateTime.now().toIso8601String(),
-        );
-        all.add(tech);
-        final prefs = await SharedPreferences.getInstance();
-        await prefs.setString(_techniciansKey, jsonEncode(all.map((t) => t.toJson()).toList()));
+      TechnicianModel tech;
+      if (remoteUser != null) {
+        tech = _hydrateFromBackendUser(remoteUser, caps, existing: cachedExisting);
+      } else {
+        tech = cachedExisting ??
+            TechnicianModel(
+              id: 'TECH-${backendRes['userId']}',
+              displayId: 'FXR-0${backendRes['userId']}',
+              fullName: backendRes['fullName'] ?? identifier.split('@')[0],
+              mobileNumber: identifier.contains('@') ? '' : identifier,
+              email: backendRes['email'] ?? identifier,
+              passwordHash: hash,
+              specializations: ['General Maintenance'],
+              experience: '5+ Years',
+              serviceArea: {
+                'state': 'Tamil Nadu',
+                'city': 'Chennai',
+                'locality': 'Chennai',
+                'radiusKm': 15,
+                'latitude': 13.0827,
+                'longitude': 80.2107,
+              },
+              verificationStatus: 'approved',
+              availabilityStatus: 'AVAILABLE',
+              latitude: 13.0827,
+              longitude: 80.2107,
+              serviceRadiusKm: 15,
+              documents: const {},
+              mobileOtpVerified: true,
+              createdAt: DateTime.now().toIso8601String(),
+              updatedAt: DateTime.now().toIso8601String(),
+            );
       }
+
+      all.removeWhere((t) => t.id == tech.id || t.email.toLowerCase() == tech.email.toLowerCase());
+      all.add(tech);
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_techniciansKey, jsonEncode(all.map((t) => t.toJson()).toList()));
 
       await setCurrentSession(tech);
       return {'success': true, 'technician': tech};
@@ -342,6 +465,12 @@ class TechnicianService {
         ? newTech.copyWith(id: 'TECH-${backendRes['userId']}')
         : newTech;
 
+    // Best-effort initial skill capability registration
+    final initSlugs = mapSpecializationsToSlugs(registeredTech.specializations);
+    if (initSlugs.isNotEmpty) {
+      await FixoraApiClient.updateCapabilities(initSlugs);
+    }
+
     // 2. Persist locally on device for offline display (NO external Firebase write)
     final all = await getAllTechnicians();
     all.removeWhere((t) =>
@@ -363,6 +492,29 @@ class TechnicianService {
     final now = DateTime.now().toIso8601String();
     final withTimestamp = updated.copyWith(updatedAt: now);
 
+    // 1. Primary: Sync to FIXORA Backend when authenticated
+    final token = await FixoraApiClient.getToken();
+    if (token != null && token.isNotEmpty) {
+      final res = await FixoraApiClient.updateProviderProfileDetailed({
+        'full_name': withTimestamp.fullName,
+        'phone_number': withTimestamp.mobileNumber,
+        'operating_city': withTimestamp.serviceArea['city'] ?? withTimestamp.serviceAreaLocality,
+        'service_radius_km': withTimestamp.serviceRadiusKm.toDouble(),
+        'current_latitude': withTimestamp.latitude,
+        'current_longitude': withTimestamp.longitude,
+      });
+      if (res['success'] != true) {
+        return {
+          'success': false,
+          'message': res['message'] ?? 'Failed to update profile on backend.',
+        };
+      }
+      final capSlugs = mapSpecializationsToSlugs(withTimestamp.specializations);
+      if (capSlugs.isNotEmpty) {
+        await FixoraApiClient.updateCapabilities(capSlugs);
+      }
+    }
+
     await setCurrentSession(withTimestamp);
     await AuthService.updateActiveSessionTechnician(withTimestamp);
 
@@ -379,15 +531,6 @@ class TechnicianService {
       _techniciansKey,
       jsonEncode(all.map((t) => t.toJson()).toList()),
     );
-
-    // Sync to FIXORA Backend
-    FixoraApiClient.updateProviderProfile({
-      'business_name': withTimestamp.fullName,
-      'operating_city': withTimestamp.serviceArea['city'] ?? 'Chennai',
-      'service_radius_km': withTimestamp.serviceRadiusKm.toDouble(),
-      'current_latitude': withTimestamp.latitude,
-      'current_longitude': withTimestamp.longitude,
-    });
 
     return {'success': true, 'technician': withTimestamp};
   }

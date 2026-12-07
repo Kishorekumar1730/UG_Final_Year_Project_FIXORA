@@ -11,8 +11,8 @@ import 'package:fixora/providers/app_state.dart';
 import 'package:fixora/main.dart';
 
 void main() {
-  testWidgets('App loads splash screen test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
+  testWidgets('App loads splash screen and navigates cleanly',
+      (WidgetTester tester) async {
     await tester.pumpWidget(
       ChangeNotifierProvider(
         create: (_) => AppState(),
@@ -20,21 +20,27 @@ void main() {
       ),
     );
 
-    // Allow fallback navigation timer to fire (navigates to Language Selection Screen)
-    await tester.pump(const Duration(seconds: 1));
+    // Allow splash timer (2600ms) to complete and navigate to LanguageSelectionScreen
+    await tester.pump(const Duration(seconds: 3));
     await tester.pumpAndSettle();
 
-    // Verify that Language Selection screen loads
     expect(find.text('Select Language'), findsOneWidget);
 
-    // Tap the Confirm button to navigate to Auth Selection
-    await tester.tap(find.text('Confirm'));
+    await tester.tap(find.text('Continue'));
     await tester.pumpAndSettle();
 
-    // Verify that Auth Selection screen loads with the roles
-    expect(find.text('Select ID'), findsOneWidget);
+    expect(find.text('Choose Your Role'), findsOneWidget);
     expect(find.text('Customer'), findsOneWidget);
-    expect(find.text('Shop keeper'), findsOneWidget);
     expect(find.text('Technician'), findsOneWidget);
+  });
+
+  test('AppState maps service slugs and booking statuses accurately', () {
+    final appState = AppState();
+    expect(appState.resolveServiceSlug(null, 'Car Puncture Repair'),
+        'car-puncture-repair');
+    expect(appState.resolveServiceSlug(null, 'Washing Machine'),
+        'washing-machine-repair');
+    expect(appState.resolveServiceSlug(null, 'Ceiling Fan Repair & Install'),
+        'ceiling-fan-repair');
   });
 }

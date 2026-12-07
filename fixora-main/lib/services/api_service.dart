@@ -180,9 +180,11 @@ class ApiService {
     return [];
   }
 
-  /// Submit a real customer booking to the FIXORA backend
-  Future<Map<String, dynamic>?> submitBooking({
-    required String serviceSlug,
+  /// Submit a real customer booking to the FIXORA backend with structured error info
+  Future<({bool success, Map<String, dynamic>? data, String? errorMessage})>
+      submitBookingDetailed({
+    int? serviceItemId,
+    String? serviceSlug,
     required String pickupAddress,
     required double latitude,
     required double longitude,
@@ -192,29 +194,124 @@ class ApiService {
     double? estimatedPrice,
   }) async {
     try {
-      final payload = {
-        'service_slug': serviceSlug,
+      final payload = <String, dynamic>{
+        if (serviceItemId != null) 'service_item_id': serviceItemId,
+        if (serviceSlug != null && serviceSlug.isNotEmpty)
+          'service_slug': serviceSlug,
         'booking_type': bookingType,
         if (scheduledTime != null) 'scheduled_time': scheduledTime,
         'pickup_address': pickupAddress,
         'service_latitude': latitude,
         'service_longitude': longitude,
-        if (problemDescription != null) 'problem_description': problemDescription,
+        if (problemDescription != null && problemDescription.isNotEmpty)
+          'problem_description': problemDescription,
         if (estimatedPrice != null) 'estimated_price': estimatedPrice,
       };
 
-      final resp = await post('/bookings', payload);
-      if (resp.statusCode == 201) {
-        final decoded = jsonDecode(resp.body);
-        return decoded['data'];
-      } else {
-        final decoded = jsonDecode(resp.body);
-        debugPrint('[ApiService] Booking submission failed (${resp.statusCode}): ${decoded['detail']}');
+      final resp =
+          await post('/bookings', payload).timeout(const Duration(seconds: 8));
+      final decoded = jsonDecode(resp.body);
+      if (resp.statusCode == 201 && decoded['data'] is Map<String, dynamic>) {
+        return (
+          success: true,
+          data: decoded['data'] as Map<String, dynamic>,
+          errorMessage: null,
+        );
       }
+      final detail = decoded['detail'] ?? decoded['message'];
+      String msg = detail is String ? detail : 'Booking submission failed (${resp.statusCode}).';
+      if (decoded['details'] is List && (decoded['details'] as List).isNotEmpty) {
+        final first = (decoded['details'] as List).first;
+        if (first is Map && first['msg'] is String) {
+          msg = (first['msg'] as String).replaceFirst('Value error, ', '');
+        }
+      }
+      debugPrint('[ApiService] Booking submission failed (${resp.statusCode}): $msg');
+      return (success: false, data: null, errorMessage: msg);
     } catch (e) {
       debugPrint('[ApiService] Error submitting booking: $e');
+      return (
+        success: false,
+        data: null,
+        errorMessage: 'Unable to reach FIXORA server to create booking.',
+      );
+    }
+  }
+
+  /// Submit a real customer booking to the FIXORA backend
+  Future<Map<String, dynamic>?> submitBooking({
+    int? serviceItemId,
+    required String serviceSlug,
+    required String pickupAddress,
+    required double latitude,
+    required double longitude,
+    String? problemDescription,
+    String bookingType = 'instant',
+    String? scheduledTime,
+    double? estimatedPrice,
+  }) async {
+    final res = await submitBookingDetailed(
+      serviceItemId: serviceItemId,
+      serviceSlug: serviceSlug,
+      pickupAddress: pickupAddress,
+      latitude: latitude,
+      longitude: longitude,
+      problemDescription: problemDescription,
+      bookingType: bookingType,
+      scheduledTime: scheduledTime,
+      estimatedPrice: estimatedPrice,
+    );
+    return res.data;
+  }
+
+  /// Fetch a single booking detail by ID or booking reference
+  Future<Map<String, dynamic>?> fetchBookingDetail(String bookingIdOrRef) async {
+    try {
+      final resp = await get('/bookings/$bookingIdOrRef')
+          .timeout(const Duration(seconds: 6));
+      if (resp.statusCode == 200) {
+        final decoded = jsonDecode(resp.body);
+        if (decoded['data'] is Map<String, dynamic>) {
+          return decoded['data'] as Map<String, dynamic>;
+        }
+      }
+    } catch (e) {
+      debugPrint('[ApiService] Error fetching booking detail: $e');
     }
     return null;
+  }
+
+  /// Update customer profile on backend with status and error reporting
+  Future<({bool success, Map<String, dynamic>? data, String? errorMessage})>
+      updateCustomerProfile(Map<String, dynamic> payload) async {
+    try {
+      final resp = await put('/users/customer/profile', payload)
+          .timeout(const Duration(seconds: 8));
+      final decoded = jsonDecode(resp.body);
+      if (resp.statusCode == 200) {
+        return (
+          success: true,
+          data: decoded['data'] as Map<String, dynamic>?,
+          errorMessage: null,
+        );
+      }
+      final detail = decoded['detail'] ?? decoded['message'];
+      String msg = detail is String ? detail : 'Profile update failed (${resp.statusCode}).';
+      if (decoded['details'] is List && (decoded['details'] as List).isNotEmpty) {
+        final first = (decoded['details'] as List).first;
+        if (first is Map && first['msg'] is String) {
+          msg = (first['msg'] as String).replaceFirst('Value error, ', '');
+        }
+      }
+      return (success: false, data: null, errorMessage: msg);
+    } catch (e) {
+      debugPrint('[ApiService] Error updating customer profile: $e');
+      return (
+        success: false,
+        data: null,
+        errorMessage: 'Network error while updating profile.',
+      );
+    }
   }
 
   /// Retrieve authenticated customer's real bookings from the FIXORA backend

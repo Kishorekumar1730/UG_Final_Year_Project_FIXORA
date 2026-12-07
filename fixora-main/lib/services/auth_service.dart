@@ -25,6 +25,12 @@ class AuthService {
     try {
       final decoded = jsonDecode(responseBody);
       if (decoded is Map<String, dynamic>) {
+        if (decoded['details'] is List && (decoded['details'] as List).isNotEmpty) {
+          final first = (decoded['details'] as List).first;
+          if (first is Map && first['msg'] is String) {
+            return (first['msg'] as String).replaceFirst('Value error, ', '');
+          }
+        }
         final detail = decoded['detail'] ?? decoded['message'];
         if (detail is String && detail.isNotEmpty) return detail;
       }
@@ -155,13 +161,27 @@ class AuthService {
 
         await _apiService.saveAuthData(token, userId);
 
+        String resolvedPhone = '';
+        String resolvedLocation = '';
+        final profileData = await _apiService.fetchCurrentUser();
+        if (profileData != null) {
+          resolvedPhone = profileData['phone_number'] as String? ?? '';
+          final custProf = profileData['customer_profile'];
+          final provProf = profileData['provider_profile'];
+          if (custProf is Map<String, dynamic>) {
+            resolvedLocation = custProf['default_address'] as String? ?? '';
+          } else if (provProf is Map<String, dynamic>) {
+            resolvedLocation = provProf['operating_city'] as String? ?? '';
+          }
+        }
+
         final userModel = UserModel(
           uid: userId,
           firstName: firstName,
           lastName: lastName,
           email: cleanEmail,
-          phone: '',
-          location: '',
+          phone: resolvedPhone,
+          location: resolvedLocation,
           role: selectedRole != UserRole.none ? selectedRole : UserRole.customer,
           createdAt: DateTime.now(),
         );

@@ -15,6 +15,8 @@ from app.schemas.provider_fulfillment import (
     ProviderJobCompleteRequest,
     ProviderJobItemResponse,
     ProviderDashboardResponse,
+    ProviderCapabilitiesUpdateRequest,
+    ProviderCapabilityItemResponse,
 )
 from app.services.provider_fulfillment_service import (
     get_provider_profile,
@@ -28,6 +30,8 @@ from app.services.provider_fulfillment_service import (
     complete_booking,
     list_provider_assigned_bookings,
     get_provider_dashboard_metrics,
+    get_provider_capabilities,
+    replace_provider_capabilities,
 )
 
 router = APIRouter()
@@ -239,4 +243,41 @@ def complete_job(
         success=True,
         message="Service job finalized, billing logged, and marked COMPLETED.",
         data=ProviderJobItemResponse(**completed),
+    )
+
+
+@router.get(
+    "/capabilities",
+    response_model=StandardResponse[List[ProviderCapabilityItemResponse]],
+    summary="List Provider Service Capabilities",
+    description="Retrieves service catalogue skills/capabilities associated with the authenticated provider.",
+)
+def list_capabilities(
+    db: Session = Depends(get_db),
+    provider: User = Depends(require_provider),
+):
+    caps = get_provider_capabilities(db, provider)
+    return StandardResponse(
+        success=True,
+        message=f"Retrieved {len(caps)} registered service capabilities.",
+        data=caps,
+    )
+
+
+@router.put(
+    "/capabilities",
+    response_model=StandardResponse[List[ProviderCapabilityItemResponse]],
+    summary="Update Provider Service Capabilities",
+    description="Replaces the authenticated provider's skill capabilities from service IDs, slugs, or structured entries.",
+)
+def update_capabilities(
+    payload: ProviderCapabilitiesUpdateRequest,
+    db: Session = Depends(get_db),
+    provider: User = Depends(require_provider),
+):
+    caps = replace_provider_capabilities(db, provider, payload)
+    return StandardResponse(
+        success=True,
+        message=f"Updated provider capabilities ({len(caps)} services registered).",
+        data=caps,
     )

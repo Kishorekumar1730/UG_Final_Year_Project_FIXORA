@@ -1,7 +1,7 @@
 from typing import Optional, List, Any
 from datetime import datetime
 from decimal import Decimal
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.schemas.service import ServiceItemResponse
 
@@ -69,6 +69,30 @@ class BookingCreateRequest(BaseModel):
             return d
         return data
 
+    @field_validator("pickup_address")
+    @classmethod
+    def validate_pickup_address(cls, v: str) -> str:
+        cleaned = v.strip()
+        if len(cleaned) < 3:
+            raise ValueError("Pickup address must contain at least 3 non-whitespace characters.")
+        return cleaned
+
+    @field_validator("booking_type")
+    @classmethod
+    def validate_booking_type(cls, v: Optional[str]) -> str:
+        normalized = (v or "instant").strip().lower()
+        if normalized not in ("instant", "scheduled"):
+            raise ValueError("booking_type must be either 'instant' or 'scheduled'.")
+        return normalized
+
+    @model_validator(mode="after")
+    def validate_service_identifier(self) -> "BookingCreateRequest":
+        has_id = self.service_item_id is not None and self.service_item_id > 0
+        has_slug = self.service_slug is not None and len(self.service_slug.strip()) > 0
+        if not has_id and not has_slug:
+            raise ValueError("Either a valid service_item_id or service_slug must be provided.")
+        return self
+
 
 class BookingStatusHistoryResponse(BaseModel):
     """Schema for individual audit trail status transitions."""
@@ -107,6 +131,10 @@ class BookingResponse(BaseModel):
     category_name: Optional[str] = None
     customer_name: Optional[str] = None
     customer_phone: Optional[str] = None
+    assigned_provider_id: Optional[int] = None
+    assigned_provider_name: Optional[str] = None
+    assigned_provider_phone: Optional[str] = None
+    assigned_provider_rating: Optional[float] = None
     status_history: List[BookingStatusHistoryResponse] = []
 
     model_config = ConfigDict(from_attributes=True)

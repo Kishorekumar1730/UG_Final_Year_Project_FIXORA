@@ -5,6 +5,8 @@ import 'package:geolocator/geolocator.dart';
 import '../models/user_model.dart';
 import '../services/sos_service.dart';
 import '../services/api_service.dart';
+import '../services/location_service.dart';
+import '../services/realtime_sync_service.dart';
 
 enum UserRole {
   none,
@@ -18,6 +20,7 @@ enum BookingStatus {
   arrived,
   inProgress,
   completed,
+  cancelled,
 }
 
 class Booking {
@@ -34,6 +37,8 @@ class Booking {
   String? providerName;
   String? providerPhone;
   double? providerRating;
+  String? serviceSlug;
+  String? problemDescription;
 
   Booking({
     required this.id,
@@ -49,6 +54,8 @@ class Booking {
     this.providerName,
     this.providerPhone,
     this.providerRating,
+    this.serviceSlug,
+    this.problemDescription,
   });
 }
 
@@ -72,6 +79,8 @@ class ServiceCategory {
 
 class ServiceItem {
   final String id;
+  final int? backendId;
+  final String slug;
   final String name;
   final double basePrice;
   final String duration;
@@ -79,11 +88,13 @@ class ServiceItem {
 
   ServiceItem({
     required this.id,
+    this.backendId,
+    String? slug,
     required this.name,
     required this.basePrice,
     required this.duration,
     required this.description,
-  });
+  }) : slug = slug ?? id;
 }
 
 class CountryData {
@@ -162,6 +173,192 @@ class AppState extends ChangeNotifier {
     _currentUserEmail = userModel.email;
     _currentUserName = userModel.fullName.isNotEmpty ? userModel.fullName : userModel.email.split('@')[0];
     notifyListeners();
+    if (userModel.role == UserRole.customer) {
+      startRealtimeSync();
+    }
+  }
+
+  // Real-time Notifications & Sync State
+  final List<FixoraNotificationItem> _notifications = [];
+  int _unreadNotificationCount = 0;
+
+  List<FixoraNotificationItem> get notifications =>
+      List.unmodifiable(_notifications);
+  int get unreadNotificationCount => _unreadNotificationCount;
+
+  Future<void> startRealtimeSync() async {
+    final sync = RealtimeSyncService();
+    sync.onRealtimeEvent = (event) {
+      final eventType = (event['event_type'] as String? ?? '');
+      if (eventType.startsWith('booking.') ||
+          eventType.startsWith('notification.')) {
+        fetchBackendBookings();
+        refreshNotifications();
+      }
+    };
+    await sync.registerCurrentFcmToken();
+    await sync.connectWebSocket();
+  }
+
+  void stopRealtimeSync() {
+    final sync = RealtimeSyncService();
+    sync.disconnect();
+    sync.unregisterFcmToken();
+    _notifications.clear();
+    _unreadNotificationCount = 0;
+  }
+
+  Future<void> refreshNotifications() async {
+    try {
+      final token = await ApiService().getToken();
+      if (token == null || token.isEmpty) return;
+      final res = await RealtimeSyncService().fetchNotifications();
+      _notifications
+        ..clear()
+        ..addAll(res.items);
+      _unreadNotificationCount = res.unreadCount;
+      notifyListeners();
+    } catch (e) {
+      debugPrint('[AppState] Notification refresh note: $e');
+    }
+  }
+
+  Future<void> markNotificationRead(int id) async {
+    try {
+      await RealtimeSyncService().markAsRead(id);
+      final idx = _notifications.indexWhere((n) => n.id == id);
+      if (idx != -1 && !_notifications[idx].isRead) {
+        final old = _notifications[idx];
+        _notifications[idx] = FixoraNotificationItem(
+          id: old.id,
+          eventType: old.eventType,
+          title: old.title,
+          body: old.body,
+          bookingId: old.bookingId,
+          bookingReference: old.bookingReference,
+          isRead: true,
+          createdAt: old.createdAt,
+        );
+        if (_unreadNotificationCount > 0) _unreadNotificationCount--;
+        notifyListeners();
+      }
+    } catch (e) {
+      debugPrint('[AppState] Mark notification read note: $e');
+    }
+  }
+
+  Future<void> markAllNotificationsRead() async {
+    try {
+      await RealtimeSyncService().markAllAsRead();
+      for (int i = 0; i < _notifications.length; i++) {
+        final old = _notifications[i];
+        _notifications[i] = FixoraNotificationItem(
+          id: old.id,
+          eventType: old.eventType,
+          title: old.title,
+          body: old.body,
+          bookingId: old.bookingId,
+          bookingReference: old.bookingReference,
+          isRead: true,
+          createdAt: old.createdAt,
+        );
+      }
+      _unreadNotificationCount = 0;
+      notifyListeners();
+    } catch (e) {
+      debugPrint('[AppState] Mark all notifications read note: $e');
+    }
+  }
+
+  // Separated Location Architecture:
+  // 1. Saved Address: _currentUserModel?.location (persisted in profile)
+  // 2. Device GPS Location: _detectedGpsAddress / _detectedGpsLat / _detectedGpsLng
+  // 3. Selected Service Location: _selectedServiceAddress / _selectedServiceLat / _selectedServiceLng
+  String? _detectedGpsAddress;
+  double? _detectedGpsLat;
+  double? _detectedGpsLng;
+  double? _detectedGpsAccuracy;
+
+  String? _selectedServiceAddress;
+  double? _selectedServiceLat;
+  double? _selectedServiceLng;
+
+  bool _isDetectingLocation = false;
+  CustomerLocationState? _locationAccessState;
+  String? _locationStatusMessage;
+
+  String? get detectedGpsAddress => _detectedGpsAddress;
+  double? get detectedGpsLat => _detectedGpsLat;
+  double? get detectedGpsLng => _detectedGpsLng;
+  double? get detectedGpsAccuracy => _detectedGpsAccuracy;
+
+  String? get selectedServiceAddress => _selectedServiceAddress;
+  double? get selectedServiceLat => _selectedServiceLat;
+  double? get selectedServiceLng => _selectedServiceLng;
+
+  bool get isDetectingLocation => _isDetectingLocation;
+  CustomerLocationState? get locationAccessState => _locationAccessState;
+  String? get locationStatusMessage => _locationStatusMessage;
+
+  /// Effective service address for discovery & booking without overwriting saved home address.
+  String get effectiveServiceAddress {
+    final selected = (_selectedServiceAddress ?? '').trim();
+    if (selected.isNotEmpty) return selected;
+    final saved = (_currentUserModel?.location ?? '').trim();
+    if (saved.isNotEmpty) return saved;
+    final gps = (_detectedGpsAddress ?? '').trim();
+    if (gps.isNotEmpty) return gps;
+    return '';
+  }
+
+  void setSelectedServiceLocation({
+    required String address,
+    double? latitude,
+    double? longitude,
+  }) {
+    _selectedServiceAddress = address.trim();
+    _selectedServiceLat = latitude;
+    _selectedServiceLng = longitude;
+    notifyListeners();
+  }
+
+  Future<CustomerLocationSnapshot> detectAndSuggestCustomerLocation({
+    bool applyAsSelectedIfUnset = true,
+  }) async {
+    _isDetectingLocation = true;
+    _locationAccessState = CustomerLocationState.loading;
+    _locationStatusMessage = 'Detecting current location...';
+    notifyListeners();
+
+    final snapshot =
+        await CustomerLocationService.resolveCurrentLocationWithAddress();
+
+    _isDetectingLocation = false;
+    _locationAccessState = snapshot.state;
+
+    if (snapshot.hasCoordinates) {
+      _detectedGpsLat = snapshot.latitude;
+      _detectedGpsLng = snapshot.longitude;
+      _detectedGpsAccuracy = snapshot.accuracyMeters;
+      _detectedGpsAddress = snapshot.address?.formattedAddress ??
+          '${snapshot.latitude!.toStringAsFixed(4)}, ${snapshot.longitude!.toStringAsFixed(4)}';
+      _locationStatusMessage = snapshot.address != null
+          ? 'Current location detected'
+          : 'GPS coordinates acquired';
+
+      final hasSelected = (_selectedServiceAddress ?? '').trim().isNotEmpty;
+      final hasSaved = (_currentUserModel?.location ?? '').trim().isNotEmpty;
+      if (applyAsSelectedIfUnset && !hasSelected && !hasSaved) {
+        _selectedServiceAddress = _detectedGpsAddress;
+        _selectedServiceLat = _detectedGpsLat;
+        _selectedServiceLng = _detectedGpsLng;
+      }
+    } else {
+      _locationStatusMessage = snapshot.message;
+    }
+
+    notifyListeners();
+    return snapshot;
   }
 
   // Provider Specific State
@@ -186,145 +383,62 @@ class AppState extends ChangeNotifier {
 
 
 
-  // Global Bookings List
-  final List<Booking> _bookings = [
-    Booking(
-      id: 'FX-9105',
-      category: 'AC Services',
-      serviceName: 'AC Maintenance & Deep Cleaning',
-      price: 110.00,
-      date: '2026-06-20',
-      timeSlot: '09:00 AM - 11:00 AM',
-      address: '123 Ocean Drive, Miami',
-      customerName: 'Sarah Connor',
-      status: BookingStatus.findingProvider,
-    ),
-    Booking(
-      id: 'FX-9112',
-      category: 'Auto Mechanic',
-      serviceName: 'Brake Pad Replacement & Calibration',
-      price: 135.00,
-      date: '2026-06-21',
-      timeSlot: '01:00 PM - 03:00 PM',
-      address: '456 Industrial Pkwy, Miami',
-      customerName: 'Tony Stark',
-      status: BookingStatus.findingProvider,
-    ),
-    Booking(
-      id: 'FX-9082',
-      category: 'Home Solutions',
-      serviceName: 'AC Maintenance & Deep Cleaning',
-      price: 85.00,
-      date: '2026-05-30',
-      timeSlot: '10:00 AM - 12:00 PM',
-      address: '742 Evergreen Terrace, Springfield',
-      customerName: 'Homer Simpson',
-      status: BookingStatus.completed,
-      providerName: 'Alex Mercer (You)',
-      providerPhone: '+1 (555) 987-6543',
-      providerRating: 4.9,
-    ),
-    Booking(
-      id: 'FX-8841',
-      category: 'Auto Solutions',
-      serviceName: 'Full Exterior Detail & Ceramic Wax',
-      price: 150.00,
-      date: '2026-05-28',
-      timeSlot: '02:00 PM - 04:00 PM',
-      address: '1000 Richmond Way, Beverly Hills',
-      customerName: 'Bruce Wayne',
-      status: BookingStatus.completed,
-      providerName: 'Alex Mercer (You)',
-      providerPhone: '+1 (555) 987-6543',
-      providerRating: 4.9,
-    )
-  ];
+  // Global Bookings List (populated dynamically from backend when authenticated)
+  final List<Booking> _bookings = [];
 
   List<Booking> get bookings => _bookings;
 
-  // Available Service Directory
+  // Available Service Directory (defaults aligned with backend seed_data.py, refreshed from API)
   final List<ServiceCategory> categories = [
-    // Home Categories
     ServiceCategory(
-      id: 'home_ac',
-      name: 'AC Services',
+      id: 'home-appliances',
+      name: 'Major Home Appliances Repair',
       iconName: 'ac_unit',
-      description: 'Premium cooling solutions & vent cleaning.',
+      description: 'Diagnostic repair of air conditioners, refrigerators, and washing machines.',
       isHome: true,
       items: [
-        ServiceItem(id: 'ac_clean', name: 'AC Deep Cleaning & Disinfection', basePrice: 89.0, duration: '1.5 hrs', description: 'Complete filter, coil, and drain tray wash with antibacterial coating.'),
-        ServiceItem(id: 'ac_repair', name: 'AC Repair & Troubleshooting', basePrice: 120.0, duration: '2 hrs', description: 'Gas leak checks, compressor diagnostic, electrical repair.'),
-        ServiceItem(id: 'ac_install', name: 'Full Unit Installation', basePrice: 250.0, duration: '3 hrs', description: 'Mounting, copper piping, vacuuming, testing of new split AC.'),
-      ]
+        ServiceItem(id: 'ac-water-leakage', slug: 'ac-water-leakage', name: 'AC Water Leakage & Deep Coil Cleaning', basePrice: 499.0, duration: '60 mins', description: 'Drain pipe unblocking, indoor coil wash, and refrigerant pressure check.'),
+        ServiceItem(id: 'washing-machine-repair', slug: 'washing-machine-repair', name: 'Washing Machine Repair', basePrice: 420.0, duration: '50 mins', description: 'Front/top load drum, inlet valve, drain pump, and spin motor diagnostic repair.'),
+        ServiceItem(id: 'refrigerator-cooling-check', slug: 'refrigerator-cooling-check', name: 'Refrigerator Compressor & Cooling Triage', basePrice: 450.0, duration: '50 mins', description: 'Thermostat testing, defrost timer check, and compressor relay replacement.'),
+      ],
     ),
     ServiceCategory(
-      id: 'home_electrical',
-      name: 'Electrical Solutions',
-      iconName: 'bolt',
-      description: 'Certified electricians for smart home & power restoration.',
-      isHome: true,
-      items: [
-        ServiceItem(id: 'elec_fixture', name: 'Smart Light & Fixture Fitting', basePrice: 59.0, duration: '1 hr', description: 'Secure installation of chandeliers, sconces, or smart switches.'),
-        ServiceItem(id: 'elec_rewire', name: 'Short Circuit & Wiring Fault Diagnosis', basePrice: 99.0, duration: '1.5 hrs', description: 'Trace and repair unstable currents, tripping breakers, or heat damage.'),
-      ]
-    ),
-    ServiceCategory(
-      id: 'home_cleaning',
-      name: 'Deep Cleaning',
-      iconName: 'clean_hands',
-      description: 'Hotel-grade sanitization for home environments.',
-      isHome: true,
-      items: [
-        ServiceItem(id: 'clean_full', name: 'Premium Villa/Appt Deep Clean', basePrice: 199.0, duration: '4 hrs', description: 'Full upholstery vacuuming, window track cleaning, floor steam wash.'),
-        ServiceItem(id: 'clean_sofa', name: 'Sofa & Carpet Shampoing', basePrice: 79.0, duration: '2 hrs', description: 'Lifting stains, pet odor extraction, and fiber refreshment.'),
-      ]
-    ),
-    ServiceCategory(
-      id: 'home_plumbing',
-      name: 'Expert Plumbing',
-      iconName: 'plumbing',
-      description: 'Quick leak patching, pressure adjustment & fixtures.',
-      isHome: true,
-      items: [
-        ServiceItem(id: 'plumb_leak', name: 'Pipe Repair & Leak Stopping', basePrice: 65.0, duration: '1 hr', description: 'Fix undersink leaks, pipe joint adjustments, high-pressure sealing.'),
-        ServiceItem(id: 'plumb_install', name: 'Premium Tap & Commode Fitting', basePrice: 110.0, duration: '1.5 hrs', description: 'Install high-end fixtures with precise alignment & sealing.'),
-      ]
-    ),
-
-    // Auto Categories
-    ServiceCategory(
-      id: 'auto_detailing',
-      name: 'Premium Detailing',
+      id: 'vehicle-breakdown',
+      name: 'Vehicle Breakdown & Roadside Assistance',
       iconName: 'directions_car',
-      description: 'Showroom shine delivered to your garage.',
+      description: 'On-demand emergency automobile mechanics, puncture repair, and jumpstart services.',
       isHome: false,
       items: [
-        ServiceItem(id: 'auto_ceramic', name: 'Ceramic Coating & Paint Polish', basePrice: 299.0, duration: '5 hrs', description: 'Dual-action clay bar, fine polish, and application of 9H shield.'),
-        ServiceItem(id: 'auto_wash', name: 'Interior & Exterior Premium Wash', basePrice: 75.0, duration: '1.5 hrs', description: 'Foam wash, alloy cleaning, vacuuming, interior leather conditioning.'),
-      ]
+        ServiceItem(id: 'car-puncture-repair', slug: 'car-puncture-repair', name: 'Car Tyre Puncture / Spare Swap', basePrice: 250.0, duration: '30 mins', description: 'On-site tubeless tyre puncture repair or wheel swap with spare tyre.'),
+        ServiceItem(id: 'car-breakdown-assistance', slug: 'car-breakdown-assistance', name: 'Car Breakdown Assistance', basePrice: 550.0, duration: '45 mins', description: 'Emergency roadside towing triage, engine stall diagnostics, and emergency recovery.'),
+        ServiceItem(id: 'two-wheeler-repair', slug: 'two-wheeler-repair', name: 'Two-Wheeler Repair', basePrice: 220.0, duration: '30 mins', description: 'On-spot scooter and motorcycle starting trouble, spark plug, chain, and puncture repair.'),
+        ServiceItem(id: 'battery-jumpstart', slug: 'battery-jumpstart', name: 'Battery Jumpstart & Voltage Check', basePrice: 350.0, duration: '25 mins', description: 'Heavy-duty jumpstart cables, battery alternator voltage test, terminal cleaning.'),
+        ServiceItem(id: 'brake-clutch-triage', slug: 'brake-clutch-triage', name: 'Brake & Clutch Diagnostic Triage', basePrice: 450.0, duration: '45 mins', description: 'Emergency roadside inspection of brake pads, fluid leakage, and clutch wire adjustment.'),
+      ],
     ),
     ServiceCategory(
-      id: 'auto_mechanic',
-      name: 'Mobile Mechanic',
-      iconName: 'build',
-      description: 'Brake pads, diagnostic scan, oil changes on the go.',
-      isHome: false,
+      id: 'electrical-services',
+      name: 'Electrical & Wiring Services',
+      iconName: 'bolt',
+      description: 'Certified residential electricians for emergency power failure, switchgear, and rewiring.',
+      isHome: true,
       items: [
-        ServiceItem(id: 'mech_oil', name: 'Engine Oil & Filter Swap', basePrice: 85.0, duration: '45 mins', description: 'Synthetic oil replacement, new filter, fluid level checks.'),
-        ServiceItem(id: 'mech_brake', name: 'Brake Pad Replacement & Calibration', basePrice: 135.0, duration: '1.5 hrs', description: 'Replace front/rear brake pads, inspection of calipers and fluid.'),
-      ]
+        ServiceItem(id: 'ceiling-fan-repair', slug: 'ceiling-fan-repair', name: 'Ceiling Fan Repair & Capacitor Swap', basePrice: 200.0, duration: '35 mins', description: 'Winding inspection, bearing lubrication, and regulator/capacitor replacement.'),
+        ServiceItem(id: 'electrical-repair', slug: 'electrical-repair', name: 'Electrical Repair & Wiring Check', basePrice: 280.0, duration: '40 mins', description: 'Residential switchboard repair, socket replacement, inverter wiring, and fault diagnostics.'),
+        ServiceItem(id: 'short-circuit-triage', slug: 'short-circuit-triage', name: 'Short Circuit & Power Tripping Triage', basePrice: 300.0, duration: '40 mins', description: 'MCB trip troubleshooting, earth leakage detection, and burnt socket replacement.'),
+      ],
     ),
     ServiceCategory(
-      id: 'auto_roadside',
-      name: 'Roadside Help',
-      iconName: 'support_agent',
-      description: 'Battery jumpstarts, tyre patch, and fuel delivery.',
-      isHome: false,
+      id: 'plumbing-services',
+      name: 'Plumbing & Water Systems',
+      iconName: 'plumbing',
+      description: 'Expert plumbers for pipe bursts, bathroom leakage, tap replacements, and drainage.',
+      isHome: true,
       items: [
-        ServiceItem(id: 'road_battery', name: 'Jumpstart & Battery Health Check', basePrice: 49.0, duration: '30 mins', description: 'Portable jump start and testing alternator output.'),
-        ServiceItem(id: 'road_tyre', name: 'Tyre Swap / Puncture Fix', basePrice: 55.0, duration: '45 mins', description: 'Mounting spare tyre or patching nail holes on-site.'),
-      ]
-    )
+        ServiceItem(id: 'pipe-leakage-fix', slug: 'pipe-leakage-fix', name: 'Emergency Pipe Burst / Leakage Fix', basePrice: 280.0, duration: '45 mins', description: 'Rapid sealing of PVC/CPVC water pipe bursts and joint replacement.'),
+        ServiceItem(id: 'tap-valve-replacement', slug: 'tap-valve-replacement', name: 'Tap & Concealed Valve Replacement', basePrice: 220.0, duration: '30 mins', description: 'Spindle repair, mixer tap installation, and main control valve replacement.'),
+      ],
+    ),
   ];
 
   // Logic Functions
@@ -357,6 +471,7 @@ class AppState extends ChangeNotifier {
     _currentUserName = null;
     _currentUserModel = null;
     _isProviderOnline = false;
+    _bookings.clear();
     notifyListeners();
   }
 
@@ -397,52 +512,150 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Resolve matching backend service slug from an explicit slug or display name
+  String resolveServiceSlug(String? explicitSlug, String serviceName) {
+    if (explicitSlug != null && explicitSlug.trim().isNotEmpty) {
+      return explicitSlug.trim().toLowerCase();
+    }
+    final lower = serviceName.toLowerCase();
+    for (final cat in categories) {
+      for (final item in cat.items) {
+        if (item.name.toLowerCase() == lower ||
+            item.slug.toLowerCase() == lower) {
+          return item.slug;
+        }
+      }
+    }
+    if (lower.contains('puncture') || lower.contains('tyre')) return 'car-puncture-repair';
+    if (lower.contains('breakdown')) return 'car-breakdown-assistance';
+    if (lower.contains('two-wheeler') || lower.contains('bike') || lower.contains('scooter') || lower.contains('motor')) return 'two-wheeler-repair';
+    if (lower.contains('jumpstart') || lower.contains('battery')) return 'battery-jumpstart';
+    if (lower.contains('brake') || lower.contains('clutch')) return 'brake-clutch-triage';
+    if (lower.contains('fan')) return 'ceiling-fan-repair';
+    if (lower.contains('short circuit')) return 'short-circuit-triage';
+    if (lower.contains('electric')) return 'electrical-repair';
+    if (lower.contains('washing')) return 'washing-machine-repair';
+    if (lower.contains('refrigerator') || lower.contains('fridge')) return 'refrigerator-cooling-check';
+    if (lower.contains('ac ') || lower.startsWith('ac') || lower.contains('air cond')) return 'ac-water-leakage';
+    if (lower.contains('pipe') || lower.contains('plumb')) return 'pipe-leakage-fix';
+    if (lower.contains('tap') || lower.contains('valve')) return 'tap-valve-replacement';
+    return lower.replaceAll(RegExp(r'[^a-z0-9]+'), '-').replaceAll(RegExp(r'^-|-$'), '');
+  }
+
+  /// Synchronize active categories and items directly from backend database
+  Future<void> fetchBackendCatalog() async {
+    try {
+      final rawCats = await ApiService().fetchServiceCategories();
+      if (rawCats.isEmpty) return;
+      final List<ServiceCategory> loaded = [];
+      for (final c in rawCats) {
+        final slug = (c['slug'] as String? ?? '').toLowerCase();
+        final name = c['name'] as String? ?? 'Service Category';
+        final desc = c['description'] as String? ?? '';
+        final rawItems = (c['items'] as List?) ?? [];
+        final items = rawItems.whereType<Map<String, dynamic>>().map((it) {
+          return ServiceItem(
+            id: (it['slug'] as String?) ?? it['id'].toString(),
+            backendId: it['id'] as int?,
+            slug: it['slug'] as String?,
+            name: it['name'] as String? ?? 'Service',
+            basePrice: double.tryParse(it['base_price'].toString()) ?? 250.0,
+            duration: '${it['estimated_duration_minutes'] ?? 45} mins',
+            description: it['description'] as String? ?? '',
+          );
+        }).toList();
+        loaded.add(
+          ServiceCategory(
+            id: slug.isNotEmpty ? slug : c['id'].toString(),
+            name: name,
+            iconName: slug.contains('vehicle')
+                ? 'directions_car'
+                : (slug.contains('electrical')
+                    ? 'bolt'
+                    : (slug.contains('plumbing') ? 'plumbing' : 'ac_unit')),
+            description: desc,
+            items: items,
+            isHome: !slug.contains('vehicle'),
+          ),
+        );
+      }
+      if (loaded.isNotEmpty) {
+        categories
+          ..clear()
+          ..addAll(loaded);
+        notifyListeners();
+      }
+    } catch (e) {
+      debugPrint('[AppState] Error loading backend service catalog: $e');
+    }
+  }
+
   // Booking actions
-  Future<void> createBooking({
+  Future<({Booking? booking, String? errorMessage})> createBooking({
     required String categoryName,
     required String serviceName,
     required double price,
     required String date,
     required String timeSlot,
     required String address,
+    int? serviceItemId,
     String? serviceSlug,
+    String bookingType = 'instant',
+    String? scheduledTimeIso,
     double? latitude,
     double? longitude,
     String? problemDescription,
   }) async {
-    // 1. Resolve slug from serviceName if not provided
-    final slug = serviceSlug ?? serviceName.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '-').replaceAll(RegExp(r'^-|-$'), '');
+    final slug = resolveServiceSlug(serviceSlug, serviceName);
 
-    double lat = latitude ?? 13.0827;
-    double lng = longitude ?? 80.2707;
-    try {
-      final pos = await Geolocator.getCurrentPosition(locationSettings: const LocationSettings(accuracy: LocationAccuracy.medium)).timeout(const Duration(seconds: 3));
-      lat = pos.latitude;
-      lng = pos.longitude;
-    } catch (_) {}
+    double? lat = latitude ?? _selectedServiceLat ?? _detectedGpsLat;
+    double? lng = longitude ?? _selectedServiceLng ?? _detectedGpsLng;
+    if (lat == null || lng == null) {
+      try {
+        final pos = await Geolocator.getCurrentPosition(
+          locationSettings: const LocationSettings(accuracy: LocationAccuracy.medium),
+        ).timeout(const Duration(seconds: 2));
+        lat = pos.latitude;
+        lng = pos.longitude;
+      } catch (_) {}
+    }
+    final resolvedLat = lat ?? 0.0;
+    final resolvedLng = lng ?? 0.0;
 
-    String bookingId = 'FX-${(1000 + _bookings.length * 3 + 17).toString()}';
+    final apiService = ApiService();
+    final token = await apiService.getToken();
 
-    // 2. Submit to FIXORA Independent Backend REST API
-    try {
-      final apiService = ApiService();
-      final backendBooking = await apiService.submitBooking(
+    if (token != null && token.isNotEmpty) {
+      final result = await apiService.submitBookingDetailed(
+        serviceItemId: serviceItemId,
         serviceSlug: slug,
         pickupAddress: address,
-        latitude: lat,
-        longitude: lng,
+        latitude: resolvedLat,
+        longitude: resolvedLng,
         problemDescription: problemDescription,
+        bookingType: bookingType,
+        scheduledTime: scheduledTimeIso,
         estimatedPrice: price,
       );
-      if (backendBooking != null && backendBooking['booking_reference'] != null) {
-        bookingId = backendBooking['booking_reference'];
+
+      if (!result.success || result.data == null) {
+        return (
+          booking: null,
+          errorMessage: result.errorMessage ?? 'Could not create booking on server.',
+        );
       }
-    } catch (e) {
-      debugPrint('[AppState] Backend booking creation notice: $e');
+
+      final created = _mapBackendBooking(result.data!);
+      _bookings.removeWhere((b) => b.id == created.id);
+      _bookings.insert(0, created);
+      notifyListeners();
+      return (booking: created, errorMessage: null);
     }
 
-    final newBooking = Booking(
-      id: bookingId,
+    // Fallback only when running unauthenticated offline smoke UI tests
+    final fallbackId = 'FX-${1000 + _bookings.length + 1}';
+    final localBooking = Booking(
+      id: fallbackId,
       category: categoryName,
       serviceName: serviceName,
       price: price,
@@ -451,10 +664,12 @@ class AppState extends ChangeNotifier {
       address: address,
       customerName: _currentUserName ?? 'Valued Customer',
       status: BookingStatus.findingProvider,
+      serviceSlug: slug,
+      problemDescription: problemDescription,
     );
-    
-    _bookings.insert(0, newBooking); // Insert locally
+    _bookings.insert(0, localBooking);
     notifyListeners();
+    return (booking: localBooking, errorMessage: null);
   }
 
   void acceptBooking(String bookingId) {
@@ -512,46 +727,105 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  Booking _mapBackendBooking(Map<String, dynamic> item) {
+    final sItem = item['service_item'] as Map<String, dynamic>?;
+    final serviceName =
+        (item['service_name'] as String?) ??
+        (sItem?['name'] as String?) ??
+        'On-Demand Service';
+    final categoryName =
+        (item['category_name'] as String?) ??
+        (sItem?['category'] is Map ? (sItem!['category']['name'] as String?) : null) ??
+        'Service';
+    final price = double.tryParse(
+          (item['final_price'] ?? item['estimated_price'] ?? 250.0).toString(),
+        ) ??
+        250.0;
+
+    BookingStatus bStatus = BookingStatus.findingProvider;
+    final statusStr = (item['status'] as String? ?? 'requested').toLowerCase();
+    if (statusStr == 'assigned' ||
+        statusStr == 'accepted' ||
+        statusStr == 'on_the_way') {
+      bStatus = BookingStatus.providerAssigned;
+    } else if (statusStr == 'arrived') {
+      bStatus = BookingStatus.arrived;
+    } else if (statusStr == 'in_progress') {
+      bStatus = BookingStatus.inProgress;
+    } else if (statusStr == 'completed') {
+      bStatus = BookingStatus.completed;
+    } else if (statusStr == 'cancelled' || statusStr == 'rejected') {
+      bStatus = BookingStatus.cancelled;
+    }
+
+    final dateRaw = item['scheduled_time'] ?? item['created_at'];
+    final dateStr =
+        dateRaw != null && dateRaw.toString().length >= 10
+            ? dateRaw.toString().substring(0, 10)
+            : 'Today';
+
+    return Booking(
+      id: (item['booking_reference'] as String?) ?? 'BK-${item['id']}',
+      category: categoryName,
+      serviceName: serviceName,
+      price: price,
+      date: dateStr,
+      timeSlot: (item['booking_type'] as String?)?.toUpperCase() ?? 'INSTANT',
+      address: (item['pickup_address'] as String?) ?? 'Customer Location',
+      customerName:
+          (item['customer_name'] as String?) ?? (_currentUserName ?? 'Valued Customer'),
+      status: bStatus,
+      providerId: item['assigned_provider_id']?.toString(),
+      providerName: item['assigned_provider_name'] as String?,
+      providerPhone: item['assigned_provider_phone'] as String?,
+      providerRating: item['assigned_provider_rating'] != null
+          ? double.tryParse(item['assigned_provider_rating'].toString())
+          : null,
+      serviceSlug: sItem?['slug'] as String?,
+      problemDescription: item['problem_description'] as String?,
+    );
+  }
+
+  /// Synchronize single booking detail from backend
+  Future<Booking?> refreshBookingById(String bookingIdOrRef) async {
+    try {
+      final token = await ApiService().getToken();
+      if (token == null || token.isEmpty) {
+        final idx = _bookings.indexWhere((b) => b.id == bookingIdOrRef);
+        return idx != -1 ? _bookings[idx] : null;
+      }
+      final detail = await ApiService().fetchBookingDetail(bookingIdOrRef);
+      if (detail != null) {
+        final updated = _mapBackendBooking(detail);
+        final idx = _bookings.indexWhere((b) => b.id == updated.id);
+        if (idx != -1) {
+          _bookings[idx] = updated;
+        } else {
+          _bookings.insert(0, updated);
+        }
+        notifyListeners();
+        return updated;
+      }
+    } catch (e) {
+      debugPrint('[AppState] Error refreshing booking detail: $e');
+    }
+    return null;
+  }
+
   /// Synchronize customer bookings with the FIXORA Backend REST API
   Future<void> fetchBackendBookings() async {
     try {
       final apiService = ApiService();
+      final token = await apiService.getToken();
+      if (token == null || token.isEmpty) return;
+
       final rawList = await apiService.fetchCustomerBookings();
-      if (rawList.isNotEmpty) {
-        final List<Booking> remoteBookings = [];
-        for (final item in rawList) {
-          final sItem = item['service_item'];
-          final serviceName = sItem != null ? sItem['name'] as String : 'On-Demand Service';
-          final price = item['estimated_price'] != null ? double.tryParse(item['estimated_price'].toString()) ?? 199.0 : 199.0;
-
-          BookingStatus bStatus = BookingStatus.findingProvider;
-          final statusStr = (item['status'] as String? ?? 'requested').toLowerCase();
-          if (statusStr == 'assigned' || statusStr == 'accepted' || statusStr == 'on_the_way') {
-            bStatus = BookingStatus.providerAssigned;
-          } else if (statusStr == 'arrived') {
-            bStatus = BookingStatus.arrived;
-          } else if (statusStr == 'in_progress') {
-            bStatus = BookingStatus.inProgress;
-          } else if (statusStr == 'completed' || statusStr == 'cancelled') {
-            bStatus = BookingStatus.completed;
-          }
-
-          remoteBookings.add(Booking(
-            id: item['booking_reference'] ?? 'BK-${item['id']}',
-            category: 'Service',
-            serviceName: serviceName,
-            price: price,
-            date: item['created_at'] != null ? item['created_at'].toString().substring(0, 10) : 'Today',
-            timeSlot: item['booking_type'] ?? 'Instant',
-            address: item['pickup_address'] ?? 'Customer Location',
-            customerName: item['customer_name'] ?? (_currentUserName ?? 'Valued Customer'),
-            status: bStatus,
-          ));
-        }
-        _bookings.clear();
-        _bookings.addAll(remoteBookings);
-        notifyListeners();
-      }
+      final List<Booking> remoteBookings =
+          rawList.map(_mapBackendBooking).toList();
+      _bookings
+        ..clear()
+        ..addAll(remoteBookings);
+      notifyListeners();
     } catch (e) {
       debugPrint('[AppState] Error synchronizing backend bookings: $e');
     }
@@ -564,7 +838,7 @@ class AppState extends ChangeNotifier {
       if (success) {
         final idx = _bookings.indexWhere((b) => b.id == bookingRef);
         if (idx != -1) {
-          _bookings[idx].status = BookingStatus.completed;
+          _bookings[idx].status = BookingStatus.cancelled;
           notifyListeners();
         }
         return true;

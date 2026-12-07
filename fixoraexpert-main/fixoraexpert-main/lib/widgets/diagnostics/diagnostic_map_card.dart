@@ -177,7 +177,7 @@ class DiagnosticMapCard extends StatelessWidget {
                     padding:
                         const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                     decoration: BoxDecoration(
-                      color: (isDark ? const Color(0xFF061719) : Colors.white)
+                      color: (isDark ? const Color(0xFF0B1016) : Colors.white)
                           .withOpacity(0.92),
                       borderRadius: BorderRadius.circular(8),
                       border: Border.all(
@@ -296,7 +296,7 @@ class DiagnosticMapCard extends StatelessWidget {
           width: 32,
           height: 32,
           decoration: BoxDecoration(
-            color: (isDark ? const Color(0xFF061719) : Colors.white)
+            color: (isDark ? const Color(0xFF0B1016) : Colors.white)
                 .withOpacity(0.92),
             borderRadius: BorderRadius.circular(8),
             border: Border.all(

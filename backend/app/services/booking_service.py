@@ -4,10 +4,15 @@ from typing import List, Optional
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session, joinedload
 
-from app.models.user import User
+from app.models.user import User, ProviderProfile
 from app.models.service import ServiceItem
 from app.models.booking import Booking, BookingStatusHistory
+from app.models.provider import ProviderAssignment
 from app.schemas.booking import BookingCreateRequest
+from app.services.notification_service import (
+    create_and_dispatch_notification,
+    notify_eligible_providers_for_booking,
+)
 
 
 def generate_booking_reference() -> str:
@@ -40,8 +45,18 @@ def create_booking(
         )
 
     # 2. Scheduling validation
-    if data.booking_type == "scheduled" and data.scheduled_time:
-        if data.scheduled_time < datetime.now(timezone.utc):
+    normalized_scheduled_time = data.scheduled_time
+    if data.booking_type == "scheduled":
+        if normalized_scheduled_time is None:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Scheduled appointment time is required for scheduled bookings.",
+            )
+        if normalized_scheduled_time.tzinfo is None:
+            normalized_scheduled_time = normalized_scheduled_time.replace(tzinfo=timezone.utc)
+        else:
+            normalized_scheduled_time = normalized_scheduled_time.astimezone(timezone.utc)
+        if normalized_scheduled_time < datetime.now(timezone.utc):
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Scheduled appointment time cannot be in the past.",
@@ -57,7 +72,7 @@ def create_booking(
         service_item_id=service_item.id,
         status="requested",
         booking_type=data.booking_type or "instant",
-        scheduled_time=data.scheduled_time,
+        scheduled_time=normalized_scheduled_time,
         pickup_address=data.pickup_address.strip(),
         service_latitude=data.service_latitude,
         service_longitude=data.service_longitude,
@@ -82,6 +97,21 @@ def create_booking(
     db.commit()
     db.refresh(booking)
 
+    try:
+        create_and_dispatch_notification(
+            db=db,
+            recipient_user_id=customer.id,
+            event_type="booking.created",
+            title="Booking Submitted",
+            body=f"Your request for {service_item.name} ({booking.booking_reference}) has been submitted.",
+            booking_id=booking.id,
+            booking_reference=booking.booking_reference,
+            extra_data={"status": booking.status},
+        )
+        notify_eligible_providers_for_booking(db, booking)
+    except Exception:
+        pass
+
     return booking
 
 
@@ -96,6 +126,9 @@ def get_customer_bookings(
         .options(
             joinedload(Booking.service_item).joinedload(ServiceItem.category),
             joinedload(Booking.status_history),
+            joinedload(Booking.assignments)
+            .joinedload(ProviderAssignment.provider_profile)
+            .joinedload(ProviderProfile.user),
         )
         .filter(Booking.customer_id == customer_id)
     )
@@ -118,6 +151,9 @@ def get_booking_by_ref_or_id(
     query = db.query(Booking).options(
         joinedload(Booking.service_item).joinedload(ServiceItem.category),
         joinedload(Booking.status_history),
+        joinedload(Booking.assignments)
+        .joinedload(ProviderAssignment.provider_profile)
+        .joinedload(ProviderProfile.user),
     )
 
     if identifier.isdigit():
@@ -160,6 +196,14 @@ def cancel_booking(
     previous_status = booking.status
     booking.status = "cancelled"
 
+    # Expire or cancel any open provider assignments linked to this booking
+    now = datetime.now(timezone.utc)
+    for assignment in (booking.assignments or []):
+        if assignment.status in ["offered", "accepted"]:
+            assignment.status = "cancelled"
+            assignment.responded_at = assignment.responded_at or now
+            assignment.provider_notes = reason or "Booking cancelled by customer."
+
     # Append to status history
     history_entry = BookingStatusHistory(
         booking_id=booking.id,
@@ -171,5 +215,21 @@ def cancel_booking(
     db.add(history_entry)
     db.commit()
     db.refresh(booking)
+
+    try:
+        for assignment in (booking.assignments or []):
+            if assignment.provider_profile and assignment.provider_profile.user_id:
+                create_and_dispatch_notification(
+                    db=db,
+                    recipient_user_id=assignment.provider_profile.user_id,
+                    event_type="booking.cancelled",
+                    title="Booking Cancelled",
+                    body=f"Booking {booking.booking_reference} was cancelled by the customer.",
+                    booking_id=booking.id,
+                    booking_reference=booking.booking_reference,
+                    extra_data={"status": "cancelled"},
+                )
+    except Exception:
+        pass
 
     return booking

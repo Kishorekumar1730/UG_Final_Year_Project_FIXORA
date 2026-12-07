@@ -1,40 +1,35 @@
 import 'package:flutter/material.dart';
 import '../providers/app_state.dart';
+import '../theme/fixora_colors.dart';
 
+/// Backward-compatible color utility bridging legacy call sites to [FixoraColors].
 class AppColors {
-  // Primary Brand Color
-  static const Color deepSilkPurple = Color(0xFF712262);
-  // Buttons / Cards
-  static const Color royalPurple = Color(0xFFC5A059);
-  // Highlights
-  static const Color luxuryMagenta = Color(0xFFB4356B);
-  // Secondary Accent
-  static const Color berryPink = Color(0xFFD76193);
-  // CTA Buttons
-  static const Color darkCherryRed = Color(0xFFC5A059);
-  // Background Gradients
-  static const Color softRose = Color(0xFFD5909C);
-  // Premium Elements
-  static const Color goldSilkS = Color(0xFFD4A24A);
-  // Icons / Premium Text
-  static const Color lightGold = Color(0xFFE7C78A);
+  static const Color background = FixoraColors.primaryBackground;
+  static const Color surface = FixoraColors.secondaryBackground;
+  static const Color card = FixoraColors.cardBackground;
+  static const Color elevated = FixoraColors.elevatedSurface;
 
-  // Role based Neon Colors
-  static const Color customerNeon = Color(0xFF00E5FF); // Cyan Neon
-  static const Color providerNeon = Color(0xFFFF9100); // Orange Neon
+  // Unified Orange Accent Spectrum (replaces legacy silk-purple, neon cyan, and metallic gold)
+  static const Color primaryAccent = FixoraColors.primaryAccent;
+  static const Color deepSilkPurple = FixoraColors.secondaryBackground;
+  static const Color royalPurple = FixoraColors.elevatedSurface;
+  static const Color lightSilkPurple = FixoraColors.accentLight;
+  static const Color goldSilkS = FixoraColors.primaryAccent;
+  static const Color softGold = FixoraColors.accentLight;
+  static const Color champagneGold = FixoraColors.accentLight;
+  static const Color textWhite = FixoraColors.textPrimary;
+  static const Color textGrey = FixoraColors.textSecondary;
 
+  static const Color customerNeon = FixoraColors.primaryAccent;
+  static const Color providerNeon = FixoraColors.primaryAccent;
+
+  /// Returns the unified primary accent regardless of active role.
   static Color getRoleColor(UserRole role) {
-    switch (role) {
-      case UserRole.customer:
-        return customerNeon;
-      case UserRole.provider:
-        return providerNeon;
-      default:
-        return royalPurple;
-    }
+    return FixoraColors.primaryAccent;
   }
 
-  // Additional semantic colors used in the app (mapped from existing usage)
-  static const Color accent = goldSilkS; // accent color
-  static const Color background = Color(0xFF0F0F0F); // dark background
+  /// Returns a crisp dark surface color for both customer and provider contexts.
+  static Color getCardSurface(UserRole role) {
+    return FixoraColors.cardBackground;
+  }
 }

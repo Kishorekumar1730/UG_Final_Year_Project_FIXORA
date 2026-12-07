@@ -8,6 +8,7 @@
 .env.local
 .env.*.local
 !*.env.example
+backend/secrets/
 
 # Python Bytecode & Cache
 __pycache__/

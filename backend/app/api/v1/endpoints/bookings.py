@@ -34,6 +34,23 @@ def _format_booking_response(booking) -> BookingResponse:
         for h in (booking.status_history or [])
     ]
 
+    assigned_provider_id = None
+    assigned_provider_name = None
+    assigned_provider_phone = None
+    assigned_provider_rating = None
+
+    assignments = booking.assignments or []
+    preferred_assignment = next(
+        (a for a in assignments if a.status in ("accepted", "completed")),
+        None,
+    ) or next((a for a in assignments if a.status == "offered"), None)
+    if preferred_assignment and preferred_assignment.provider_profile:
+        prof = preferred_assignment.provider_profile
+        assigned_provider_id = prof.id
+        assigned_provider_name = prof.business_name or (prof.user.full_name if prof.user else None)
+        assigned_provider_phone = prof.user.phone_number if prof.user else None
+        assigned_provider_rating = prof.average_rating
+
     return BookingResponse(
         id=booking.id,
         booking_reference=booking.booking_reference,
@@ -55,6 +72,10 @@ def _format_booking_response(booking) -> BookingResponse:
         service_item=service_item_resp,
         customer_name=booking.customer.full_name if booking.customer else None,
         customer_phone=booking.customer.phone_number if booking.customer else None,
+        assigned_provider_id=assigned_provider_id,
+        assigned_provider_name=assigned_provider_name,
+        assigned_provider_phone=assigned_provider_phone,
+        assigned_provider_rating=assigned_provider_rating,
         status_history=history_resp,
     )
 

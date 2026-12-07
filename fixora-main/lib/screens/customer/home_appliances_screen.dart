@@ -1,7 +1,14 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../../providers/app_state.dart';
+import '../../theme/fixora_colors.dart';
+import '../../theme/fixora_spacing.dart';
+import '../../theme/fixora_typography.dart';
+import '../../utils/page_transitions.dart';
+import '../../widgets/fixora_buttons.dart';
+import '../../widgets/fixora_common.dart';
+import '../../widgets/fixora_service_cards.dart';
 import 'problem_description_screen.dart';
 
 class ApplianceItem {
@@ -28,173 +35,151 @@ class _HomeAppliancesScreenState extends State<HomeAppliancesScreen> {
     ApplianceItem('Mixer grinder', 'assets/images/appliances/mixer_grinder_3d.png'),
     ApplianceItem('Microwave', 'assets/images/appliances/microwave_3d.png'),
     ApplianceItem('Dishwasher', 'assets/images/appliances/dishwasher_3d.png'),
-    ApplianceItem('Washing Machine', 'assets/images/appliances/washing_machine_3d.png'),
+    ApplianceItem(
+      'Washing Machine',
+      'assets/images/appliances/washing_machine_3d.png',
+    ),
     ApplianceItem('Ceiling Fan', 'assets/images/appliances/ceiling_fan_3d.png'),
-    ApplianceItem('Vacuum Cleaner', 'assets/images/appliances/vacuum_cleaner_3d.png'),
+    ApplianceItem(
+      'Vacuum Cleaner',
+      'assets/images/appliances/vacuum_cleaner_3d.png',
+    ),
     ApplianceItem('Speaker', 'assets/images/appliances/speaker_3d.png'),
   ];
 
+  void _handleNext() {
+    if (_selectedIndex == -1) return;
+    final appState = Provider.of<AppState>(context, listen: false);
+    final selectedLabel = appliances[_selectedIndex].name.toLowerCase();
+
+    ServiceCategory? matchedCat;
+    ServiceItem? matchedItem;
+    for (final cat in appState.categories) {
+      for (final item in cat.items) {
+        final itemLower = item.name.toLowerCase();
+        if (selectedLabel.contains('fan') && itemLower.contains('fan')) {
+          matchedCat = cat;
+          matchedItem = item;
+          break;
+        } else if (selectedLabel.contains('washing') &&
+            itemLower.contains('washing')) {
+          matchedCat = cat;
+          matchedItem = item;
+          break;
+        } else if (selectedLabel.contains('refrigerator') &&
+            itemLower.contains('refrigerator')) {
+          matchedCat = cat;
+          matchedItem = item;
+          break;
+        } else if (selectedLabel.contains('air conditioner') &&
+            itemLower.contains('ac ')) {
+          matchedCat = cat;
+          matchedItem = item;
+          break;
+        }
+      }
+      if (matchedItem != null) break;
+    }
+
+    final baseCat = matchedCat ??
+        appState.categories.firstWhere(
+          (cat) => cat.isHome,
+          orElse: () => appState.categories[0],
+        );
+    final orderedItems = matchedItem == null
+        ? baseCat.items
+        : [
+            matchedItem,
+            ...baseCat.items.where((i) => i.id != matchedItem!.id),
+          ];
+    final targetCat = ServiceCategory(
+      id: baseCat.id,
+      name: baseCat.name,
+      iconName: baseCat.iconName,
+      description: baseCat.description,
+      items: orderedItems,
+      isHome: baseCat.isHome,
+    );
+    Navigator.of(context).push(
+      SmoothPageRoute(
+        page: ProblemDescriptionScreen(category: targetCat),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final width = MediaQuery.sizeOf(context).width;
+    final horizontalPad = FixoraSpacing.horizontalPadding(context);
+    final crossAxisCount = width >= 600 ? 3 : 2;
+
     return Scaffold(
-      backgroundColor: const Color(0xFF0F0F0F),
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Colors.white),
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-        title: Row(
-          children: [
-            const Icon(Icons.home_rounded, color: Colors.white, size: 28),
-            const SizedBox(width: 12),
-            Text(
-              'Home appliances',
-              style: GoogleFonts.outfit(
-                color: Colors.white,
-                fontSize: 20,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-          ],
-        ),
+      backgroundColor: FixoraColors.primaryBackground,
+      appBar: const FixoraAppBar(
+        title: 'Home Appliances',
+        subtitle: 'Select an appliance to diagnose',
       ),
       body: SafeArea(
+        top: false,
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Expanded(
               child: GridView.builder(
-                padding: const EdgeInsets.all(20),
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 2,
-                  crossAxisSpacing: 16,
-                  mainAxisSpacing: 16,
-                  childAspectRatio: 1.1, // slightly taller than wide
+                padding: EdgeInsets.all(horizontalPad),
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: crossAxisCount,
+                  crossAxisSpacing: FixoraSpacing.sm,
+                  mainAxisSpacing: FixoraSpacing.sm,
+                  childAspectRatio: width < 360 ? 0.92 : 1.0,
                 ),
                 itemCount: appliances.length,
                 itemBuilder: (context, index) {
                   final item = appliances[index];
-                  final isSelected = _selectedIndex == index;
-
-                  return GestureDetector(
+                  return FixoraServiceGridTile(
+                    name: item.name,
+                    assetPath: item.imagePath,
+                    isSelected: _selectedIndex == index,
                     onTap: () {
-                      setState(() {
-                        _selectedIndex = index;
-                      });
+                      HapticFeedback.selectionClick();
+                      setState(() => _selectedIndex = index);
                     },
-                    child: Container(
-                      decoration: BoxDecoration(
-                        color: isSelected
-                            ? const Color(0xFF39FF14).withValues(
-                                alpha: 0.1,
-                              ) // Transparent electric green
-                            : const Color(0xFF151515),
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(
-                          color: isSelected
-                              ? const Color(0xFF39FF14) // Electric green border
-                              : const Color(0xFFFF5A00).withValues(
-                                  alpha: 0.1,
-                                ), // Orange subtle border
-                          width: isSelected ? 1.5 : 1.0,
-                        ),
-                        boxShadow: [
-                          if (isSelected)
-                            BoxShadow(
-                              color: const Color(
-                                0xFF39FF14,
-                              ).withValues(alpha: 0.2),
-                              blurRadius: 12,
-                              spreadRadius: 2,
-                            )
-                          else
-                            BoxShadow(
-                              color: const Color(
-                                0xFFFF5A00,
-                              ).withValues(alpha: 0.15),
-                              blurRadius: 15,
-                              spreadRadius: 2,
-                            ),
-                        ],
-                      ),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Image.asset(
-                            item.imagePath,
-                            width: 60,
-                            height: 60,
-                            fit: BoxFit.contain,
-                            color: isSelected ? const Color(0xFF39FF14) : null,
-                          ),
-                          const SizedBox(height: 12),
-                          Text(
-                            item.name,
-                            textAlign: TextAlign.center,
-                            style: GoogleFonts.outfit(
-                              color: Colors.white,
-                              fontSize: 14,
-                              fontWeight: isSelected
-                                  ? FontWeight.w600
-                                  : FontWeight.w400,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
                   );
                 },
               ),
             ),
-            // Next Button
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 40, vertical: 24),
-              child: SizedBox(
-                width: double.infinity,
-                height: 50,
-                child: ElevatedButton(
-                  onPressed: () {
-                    if (_selectedIndex != -1) {
-                      // Navigate to BookServiceScreen with a generic or matched category
-                      final appState = Provider.of<AppState>(
-                        context,
-                        listen: false,
-                      );
-                      final targetCat = appState.categories.firstWhere(
-                        (cat) => cat.isHome,
-                        orElse: () => appState.categories[0],
-                      );
-                      Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (context) =>
-                              ProblemDescriptionScreen(category: targetCat),
-                        ),
-                      );
-                    }
-                  },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(
-                      0xFFFF5A00,
-                    ).withValues(alpha: 0.15),
-                    side: const BorderSide(
-                      color: Color(0xFFFF5A00),
-                      width: 1.5,
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    elevation: 0,
-                  ),
-                  child: Text(
-                    'Next',
-                    style: GoogleFonts.outfit(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w700,
-                      color: const Color(0xFFFF5A00),
-                    ),
-                  ),
+            Container(
+              padding: EdgeInsets.fromLTRB(
+                horizontalPad,
+                FixoraSpacing.sm,
+                horizontalPad,
+                FixoraSpacing.md,
+              ),
+              decoration: const BoxDecoration(
+                color: FixoraColors.secondaryBackground,
+                border: Border(
+                  top: BorderSide(color: FixoraColors.borderSubtle),
                 ),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (_selectedIndex != -1) ...[
+                    Text(
+                      'Selected: ${appliances[_selectedIndex].name}',
+                      style: FixoraTypography.caption.copyWith(
+                        color: FixoraColors.primaryAccent,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: FixoraSpacing.xs),
+                  ],
+                  FixoraPrimaryButton(
+                    label: 'Next',
+                    icon: Icons.arrow_forward_rounded,
+                    onPressed: _selectedIndex == -1 ? null : _handleNext,
+                  ),
+                ],
               ),
             ),
           ],

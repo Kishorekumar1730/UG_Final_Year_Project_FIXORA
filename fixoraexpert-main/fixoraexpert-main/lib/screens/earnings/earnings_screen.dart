@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../core/constants/colors.dart';
+import '../../theme/fixora_colors.dart';
 import '../../widgets/bottom_nav_bar.dart';
 import '../../models/completed_job_model.dart';
 import '../../services/job_service.dart';
@@ -96,15 +97,11 @@ class _EarningsScreenState extends State<EarningsScreen> {
                       decoration: BoxDecoration(
                         gradient: colors.isDark
                             ? const LinearGradient(
-                                colors: [Color(0xFF003B40), Color(0xFF102326)],
+                                colors: [Color(0xFF20252A), Color(0xFF1B2025)],
                                 begin: Alignment.topLeft,
                                 end: Alignment.bottomRight,
                               )
-                            : LinearGradient(
-                                colors: [Colors.white, const Color(0xFFFBF7F0)],
-                                begin: Alignment.topLeft,
-                                end: Alignment.bottomRight,
-                              ),
+                            : FixoraColors.promoCardGradient,
                         borderRadius: BorderRadius.circular(20),
                         border: Border.all(
                             color: colors.copperGold.withOpacity(0.6),

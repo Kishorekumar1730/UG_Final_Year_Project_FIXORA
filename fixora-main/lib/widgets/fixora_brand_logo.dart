@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
+import '../theme/fixora_colors.dart';
+import '../theme/fixora_spacing.dart';
+import '../theme/fixora_typography.dart';
 
-/// Unified FIXORA Customer App brand logo widget.
-/// Renders the crisp transparent FIXORA shield-wrench-AI emblem with optional
-/// ambient glow and full typography lockup.
+/// Official FIXORA brand emblem lockup aligned with the dark automotive-tech design system.
 class FixoraBrandLogo extends StatelessWidget {
   final double size;
   final bool showGlow;
@@ -12,7 +12,7 @@ class FixoraBrandLogo extends StatelessWidget {
 
   const FixoraBrandLogo({
     super.key,
-    this.size = 96.0,
+    this.size = 110,
     this.showGlow = true,
     this.showWordmark = false,
     this.showTagline = false,
@@ -20,6 +20,7 @@ class FixoraBrandLogo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final radius = BorderRadius.circular(size * 0.24);
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -27,83 +28,99 @@ class FixoraBrandLogo extends StatelessWidget {
           width: size,
           height: size,
           decoration: BoxDecoration(
-            shape: BoxShape.circle,
+            borderRadius: radius,
+            color: FixoraColors.cardBackground,
+            border: Border.all(
+              color: showGlow
+                  ? FixoraColors.primaryAccent.withValues(alpha: 0.35)
+                  : FixoraColors.border,
+              width: 1.2,
+            ),
             boxShadow: showGlow
                 ? [
                     BoxShadow(
-                      color: const Color(0xFFFF5A00).withValues(alpha: 0.24),
-                      blurRadius: size * 0.42,
-                      spreadRadius: size * 0.04,
+                      color: FixoraColors.primaryAccent.withValues(alpha: 0.22),
+                      blurRadius: 28,
+                      spreadRadius: 1,
                     ),
-                    BoxShadow(
-                      color: const Color(0xFF00E5FF).withValues(alpha: 0.14),
-                      blurRadius: size * 0.55,
-                      offset: const Offset(4, 4),
+                    const BoxShadow(
+                      color: Color(0x66000000),
+                      blurRadius: 20,
+                      offset: Offset(0, 10),
                     ),
                   ]
-                : null,
+                : FixoraSpacing.cardShadow,
           ),
-          child: Image.asset(
-            'assets/images/fixora_emblem.png',
-            width: size,
-            height: size,
-            fit: BoxFit.contain,
+          child: ClipRRect(
+            borderRadius: radius,
+            child: Image.asset(
+              'assets/images/fixora_emblem.png',
+              width: size,
+              height: size,
+              fit: BoxFit.cover,
+              errorBuilder: (_, _, _) => Icon(
+                Icons.build_circle_rounded,
+                size: size * 0.52,
+                color: FixoraColors.primaryAccent,
+              ),
+            ),
           ),
         ),
         if (showWordmark) ...[
-          SizedBox(height: size * 0.14),
+          SizedBox(height: size * 0.16),
           ShaderMask(
             shaderCallback: (bounds) => const LinearGradient(
               colors: [
-                Color(0xFFFFFFFF),
-                Color(0xFFFFB27A),
-                Color(0xFFFF5A00),
+                FixoraColors.textPrimary,
+                FixoraColors.accentLight,
               ],
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
             ).createShader(bounds),
             child: Text(
               'FIXORA',
-              style: GoogleFonts.outfit(
-                fontSize: (size * 0.34).clamp(20.0, 38.0),
+              style: FixoraTypography.displayLarge.copyWith(
+                fontSize: (size * 0.28).clamp(22, 38).toDouble(),
                 fontWeight: FontWeight.w800,
-                letterSpacing: 6.5,
+                letterSpacing: 6,
                 color: Colors.white,
               ),
             ),
           ),
         ],
         if (showTagline) ...[
-          const SizedBox(height: 8),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
-            decoration: BoxDecoration(
-              color: const Color(0xFF00E5FF).withValues(alpha: 0.08),
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(
-                color: const Color(0xFF00E5FF).withValues(alpha: 0.28),
-                width: 1,
+          const SizedBox(height: FixoraSpacing.xs),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: FixoraSpacing.sm,
+                vertical: 5,
               ),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(
-                  Icons.bolt_rounded,
-                  size: 13,
-                  color: Color(0xFF00E5FF),
-                ),
-                const SizedBox(width: 5),
-                Text(
-                  'AI-POWERED HOME & AUTO CARE',
-                  style: GoogleFonts.outfit(
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w600,
-                    letterSpacing: 1.8,
-                    color: Colors.white.withValues(alpha: 0.9),
+              decoration: BoxDecoration(
+                color: FixoraColors.elevatedSurface,
+                borderRadius: BorderRadius.circular(FixoraSpacing.radiusPill),
+                border: Border.all(color: FixoraColors.border),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.bolt_rounded,
+                    size: 13,
+                    color: FixoraColors.primaryAccent,
                   ),
-                ),
-              ],
+                  const SizedBox(width: 5),
+                  Text(
+                    'AI-POWERED HOME & AUTO CARE',
+                    style: FixoraTypography.eyebrow.copyWith(
+                      fontSize: 10,
+                      letterSpacing: 1.2,
+                      color: FixoraColors.textSecondary,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ],

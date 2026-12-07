@@ -1,9 +1,14 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../../providers/app_state.dart';
-import 'live_tracking_screen.dart';
+import '../../theme/fixora_colors.dart';
+import '../../theme/fixora_spacing.dart';
+import '../../theme/fixora_typography.dart';
+import '../../utils/page_transitions.dart';
+import '../../widgets/fixora_buttons.dart';
+import '../../widgets/fixora_status_badge.dart';
+import 'searching_technician_screen.dart';
 
 class OnSpotBookingScreen extends StatefulWidget {
   final String serviceName;
@@ -14,30 +19,32 @@ class OnSpotBookingScreen extends StatefulWidget {
   State<OnSpotBookingScreen> createState() => _OnSpotBookingScreenState();
 }
 
-class _OnSpotBookingScreenState extends State<OnSpotBookingScreen> with TickerProviderStateMixin {
+class _OnSpotBookingScreenState extends State<OnSpotBookingScreen>
+    with TickerProviderStateMixin {
   late AnimationController _pulseController;
   late Animation<double> _pulseAnimation;
   late AnimationController _radarController;
-  
+  Timer? _seqTimer1;
+  Timer? _seqTimer2;
+
   bool _isSearching = false;
-  String _statusText = "Acquiring Live Location...";
-  String _subStatusText = "Please wait while we pinpoint your exact location for the technician.";
+  String? _errorText;
+  String _statusText = 'Acquiring Live Location...';
+  String _subStatusText =
+      'Please wait while we pinpoint your exact coordinates for the specialist.';
 
   @override
   void initState() {
     super.initState();
-    
-    // Setup Pulse Animation for location sharing
     _pulseController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 1500),
+      duration: const Duration(milliseconds: 1400),
     )..repeat(reverse: true);
-    
-    _pulseAnimation = Tween<double>(begin: 0.8, end: 1.5).animate(
+
+    _pulseAnimation = Tween<double>(begin: 0.88, end: 1.32).animate(
       CurvedAnimation(parent: _pulseController, curve: Curves.easeInOut),
     );
 
-    // Setup Radar Animation for searching technicians
     _radarController = AnimationController(
       vsync: this,
       duration: const Duration(seconds: 2),
@@ -46,54 +53,89 @@ class _OnSpotBookingScreenState extends State<OnSpotBookingScreen> with TickerPr
     _startSequence();
   }
 
-  Future<void> _startSequence() async {
-    // 1. Simulate finding location
-    await Future.delayed(const Duration(seconds: 3));
-    
-    if (!mounted) return;
-    setState(() {
-      _isSearching = true;
-      _statusText = "Finding Nearby Technicians...";
-      _subStatusText = "Broadcasting your request to available specialists in your area.";
-      _pulseController.stop();
-      _radarController.repeat();
-    });
+  void _startSequence() {
+    _seqTimer1?.cancel();
+    _seqTimer2?.cancel();
+    _seqTimer1 = Timer(const Duration(seconds: 1), () {
+      if (!mounted) return;
+      setState(() {
+        _errorText = null;
+        _isSearching = true;
+        _statusText = 'Creating Express Request...';
+        _subStatusText =
+            'Registering instant service dispatch request for ${widget.serviceName}.';
+        _pulseController.stop();
+        _radarController.repeat();
+      });
 
-    // 2. Simulate finding a technician
-    await Future.delayed(const Duration(seconds: 4));
-    
-    if (!mounted) return;
-    
-    // Create the booking in AppState
+      _seqTimer2 = Timer(const Duration(seconds: 1), () {
+        if (mounted) {
+          _submitOnSpotBooking();
+        }
+      });
+    });
+  }
+
+  Future<void> _submitOnSpotBooking() async {
     final appState = Provider.of<AppState>(context, listen: false);
-    
-    // For on-the-spot, we use current date and immediate time
     final now = DateTime.now();
-    final dateStr = '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
-    
-    appState.createBooking(
+    final dateStr =
+        '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+    String address = appState.effectiveServiceAddress;
+    double? lat = appState.selectedServiceLat ?? appState.detectedGpsLat;
+    double? lng = appState.selectedServiceLng ?? appState.detectedGpsLng;
+    if (address.isEmpty || lat == null || lng == null) {
+      final snap = await appState.detectAndSuggestCustomerLocation(
+        applyAsSelectedIfUnset: true,
+      );
+      if (snap.hasCoordinates) {
+        lat ??= snap.latitude;
+        lng ??= snap.longitude;
+        if (address.isEmpty) {
+          address = snap.address?.formattedAddress ??
+              '${snap.latitude!.toStringAsFixed(4)}, ${snap.longitude!.toStringAsFixed(4)}';
+        }
+      }
+    }
+    final slug = appState.resolveServiceSlug(null, widget.serviceName);
+
+    final result = await appState.createBooking(
       categoryName: 'On-the-Spot',
       serviceName: widget.serviceName,
-      price: 65.0, // Base price for emergency callout
+      price: 250.0,
       date: dateStr,
       timeSlot: 'Immediate Dispatch',
-      address: 'Current Live Location',
+      address: address.isNotEmpty ? address : 'Current GPS Location',
+      latitude: lat,
+      longitude: lng,
+      serviceSlug: slug,
+      bookingType: 'instant',
     );
-    
-    // Assume it's the newest booking (index 0)
-    final newBooking = appState.bookings.first;
-    appState.acceptBooking(newBooking.id);
 
-    // Navigate to Live Tracking
+    if (!mounted) return;
+
+    if (result.booking == null) {
+      _radarController.stop();
+      setState(() {
+        _isSearching = false;
+        _errorText = result.errorMessage ?? 'Could not submit express booking.';
+        _statusText = 'Express Dispatch Failed';
+        _subStatusText = _errorText!;
+      });
+      return;
+    }
+
     Navigator.of(context).pushReplacement(
-      MaterialPageRoute(
-        builder: (context) => LiveTrackingScreen(booking: newBooking),
+      SmoothPageRoute(
+        page: SearchingTechnicianScreen(bookingId: result.booking!.id),
       ),
     );
   }
 
   @override
   void dispose() {
+    _seqTimer1?.cancel();
+    _seqTimer2?.cancel();
     _pulseController.dispose();
     _radarController.dispose();
     super.dispose();
@@ -101,36 +143,32 @@ class _OnSpotBookingScreenState extends State<OnSpotBookingScreen> with TickerPr
 
   @override
   Widget build(BuildContext context) {
+    final horizontalPad = FixoraSpacing.horizontalPadding(context);
+
     return Scaffold(
-      backgroundColor: const Color(0xFF0F0F0F),
+      backgroundColor: FixoraColors.primaryBackground,
       body: Stack(
         children: [
-          // Mock Map Background
           Positioned.fill(
-            child: CustomPaint(
-              painter: _MockMapPainter(),
-            ),
+            child: CustomPaint(painter: _TelemetryGridPainter()),
           ),
-          
-          // Radar or Pulse Animation
           Center(
             child: _isSearching
                 ? RotationTransition(
                     turns: _radarController,
                     child: Container(
-                      width: 300,
-                      height: 300,
+                      width: 260,
+                      height: 260,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
                         gradient: SweepGradient(
-                          center: FractionalOffset.center,
                           colors: [
-                            const Color(0xFF00E5FF).withValues(alpha: 0.0),
-                            const Color(0xFF00E5FF).withValues(alpha: 0.1),
-                            const Color(0xFF00E5FF).withValues(alpha: 0.5),
-                            const Color(0xFF00E5FF).withValues(alpha: 0.0),
+                            FixoraColors.primaryAccent.withValues(alpha: 0.0),
+                            FixoraColors.primaryAccent.withValues(alpha: 0.14),
+                            FixoraColors.primaryAccent.withValues(alpha: 0.55),
+                            FixoraColors.primaryAccent.withValues(alpha: 0.0),
                           ],
-                          stops: const [0.0, 0.5, 0.9, 1.0],
+                          stops: const [0.0, 0.55, 0.92, 1.0],
                         ),
                       ),
                     ),
@@ -138,193 +176,134 @@ class _OnSpotBookingScreenState extends State<OnSpotBookingScreen> with TickerPr
                 : ScaleTransition(
                     scale: _pulseAnimation,
                     child: Container(
-                      width: 150,
-                      height: 150,
+                      width: 144,
+                      height: 144,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color: const Color(0xFFFF5A00).withValues(alpha: 0.1),
-                        border: Border.all(color: const Color(0xFFFF5A00).withValues(alpha: 0.3), width: 2),
+                        color: FixoraColors.primaryAccent.withValues(alpha: 0.12),
+                        border: Border.all(
+                          color:
+                              FixoraColors.primaryAccent.withValues(alpha: 0.45),
+                          width: 1.5,
+                        ),
                       ),
                     ),
                   ),
           ),
-          
-          // Center Icon
           Center(
             child: Container(
-              width: 60,
-              height: 60,
+              width: 68,
+              height: 68,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: _isSearching ? const Color(0xFF00E5FF) : const Color(0xFFFF5A00),
-                boxShadow: [
-                  BoxShadow(
-                    color: _isSearching 
-                        ? const Color(0xFF00E5FF).withValues(alpha: 0.5) 
-                        : const Color(0xFFFF5A00).withValues(alpha: 0.5),
-                    blurRadius: 20,
-                    spreadRadius: 5,
-                  ),
-                ],
+                color: FixoraColors.cardBackground,
+                border: Border.all(
+                  color: FixoraColors.primaryAccent,
+                  width: 2,
+                ),
+                boxShadow: FixoraSpacing.primaryButtonShadow,
               ),
               child: Icon(
-                _isSearching ? Icons.radar_rounded : Icons.my_location_rounded,
-                color: Colors.black,
+                _isSearching
+                    ? Icons.radar_rounded
+                    : Icons.my_location_rounded,
+                color: FixoraColors.primaryAccent,
                 size: 30,
               ),
             ),
           ),
-
-          // Top App Bar Area
-          Positioned(
-            top: 0,
-            left: 0,
-            right: 0,
-            child: Container(
-              padding: EdgeInsets.only(
-                top: MediaQuery.of(context).padding.top + 10,
-                bottom: 20,
-                left: 20,
-                right: 20,
-              ),
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    Colors.black.withValues(alpha: 0.8),
-                    Colors.transparent,
-                  ],
-                ),
-              ),
+          SafeArea(
+            child: Padding(
+              padding: EdgeInsets.all(horizontalPad),
               child: Row(
                 children: [
-                  GestureDetector(
-                    onTap: () => Navigator.pop(context),
-                    child: Container(
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: Colors.black.withValues(alpha: 0.5),
-                        shape: BoxShape.circle,
-                        border: Border.all(color: Colors.white24),
-                      ),
-                      child: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white, size: 18),
-                    ),
+                  FixoraIconButton(
+                    icon: Icons.arrow_back_ios_new_rounded,
+                    size: 40,
+                    iconSize: 18,
+                    onPressed: () => Navigator.of(context).pop(),
                   ),
-                  const SizedBox(width: 16),
-                  Text(
-                    'EMERGENCY REQUEST',
-                    style: GoogleFonts.outfit(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
-                      color: Colors.white,
-                      letterSpacing: 1.5,
+                  const SizedBox(width: FixoraSpacing.sm),
+                  Expanded(
+                    child: Text(
+                      widget.serviceName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: FixoraTypography.titleLarge,
                     ),
                   ),
                 ],
               ),
             ),
           ),
-
-          // Bottom Status Card
           Positioned(
-            bottom: 0,
             left: 0,
             right: 0,
+            bottom: 0,
             child: Container(
-              padding: const EdgeInsets.all(32),
-              decoration: const BoxDecoration(
-                color: Color(0xFF141414),
-                borderRadius: BorderRadius.vertical(top: Radius.circular(32)),
-                boxShadow: [
-                  BoxShadow(color: Colors.black54, blurRadius: 20, offset: Offset(0, -10)),
-                ],
+              padding: EdgeInsets.fromLTRB(
+                horizontalPad,
+                FixoraSpacing.lg,
+                horizontalPad,
+                FixoraSpacing.lg,
               ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  // Drag Handle
-                  Container(
-                    width: 40,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: Colors.white24,
-                      borderRadius: BorderRadius.circular(10),
+              decoration: const BoxDecoration(
+                color: FixoraColors.secondaryBackground,
+                borderRadius: BorderRadius.vertical(
+                  top: Radius.circular(FixoraSpacing.radiusXl),
+                ),
+                border: Border(
+                  top: BorderSide(color: FixoraColors.border),
+                ),
+              ),
+              child: SafeArea(
+                top: false,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Center(
+                      child: FixoraStatusBadge(
+                        label: _isSearching
+                            ? 'MATCHING SPECIALIST'
+                            : 'GPS TELEMETRY LOCK',
+                        tone: FixoraBadgeTone.accent,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 32),
-                  
-                  // Service Requested Info
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF1C1C1C),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: Colors.white10),
+                    const SizedBox(height: FixoraSpacing.sm),
+                    Text(
+                      _statusText,
+                      textAlign: TextAlign.center,
+                      style: FixoraTypography.headlineMedium,
                     ),
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.build_circle_rounded, 
-                          color: _isSearching ? const Color(0xFF00E5FF) : const Color(0xFFFF5A00),
-                          size: 24,
-                        ),
-                        const SizedBox(width: 16),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Requested Service',
-                                style: GoogleFonts.outfit(fontSize: 11, color: Colors.grey[500]),
-                              ),
-                              Text(
-                                widget.serviceName,
-                                style: GoogleFonts.outfit(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w600,
-                                  color: Colors.white,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
+                    const SizedBox(height: 6),
+                    Text(
+                      _subStatusText,
+                      textAlign: TextAlign.center,
+                      style: FixoraTypography.bodySmall,
                     ),
-                  ),
-                  const SizedBox(height: 24),
-
-                  // Animated Status Text
-                  AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 500),
-                    child: Column(
-                      key: ValueKey<bool>(_isSearching),
-                      children: [
-                        Text(
-                          _statusText,
-                          textAlign: TextAlign.center,
-                          style: GoogleFonts.outfit(
-                            fontSize: 22,
-                            fontWeight: FontWeight.w700,
-                            color: _isSearching ? const Color(0xFF00E5FF) : const Color(0xFFFF5A00),
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          _subStatusText,
-                          textAlign: TextAlign.center,
-                          style: GoogleFonts.outfit(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w300,
-                            color: Colors.grey[400],
-                            height: 1.4,
-                          ),
-                        ),
-                      ],
+                    const SizedBox(height: FixoraSpacing.md),
+                    if (_errorText == null)
+                      const LinearProgressIndicator(
+                        minHeight: 3,
+                        backgroundColor: FixoraColors.elevatedSurface,
+                        color: FixoraColors.primaryAccent,
+                      )
+                    else
+                      FixoraPrimaryButton(
+                        label: 'Retry Dispatch',
+                        icon: Icons.refresh_rounded,
+                        onPressed: _startSequence,
+                      ),
+                    const SizedBox(height: FixoraSpacing.md),
+                    FixoraSecondaryButton(
+                      label: _errorText != null ? 'Go Back' : 'Cancel Dispatch',
+                      accentColor: FixoraColors.error,
+                      height: FixoraSpacing.compactButtonHeight,
+                      onPressed: () => Navigator.of(context).pop(),
                     ),
-                  ),
-                  const SizedBox(height: 16),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -334,20 +313,30 @@ class _OnSpotBookingScreenState extends State<OnSpotBookingScreen> with TickerPr
   }
 }
 
-// Reusing the Mock Map Background from live_tracking_screen
-class _MockMapPainter extends CustomPainter {
+class _TelemetryGridPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = Colors.white.withValues(alpha: 0.03)
-      ..strokeWidth = 1;
+    final gridPaint = Paint()
+      ..color = FixoraColors.borderSubtle
+      ..strokeWidth = 1.0;
 
-    for (double i = 0; i < size.width; i += 40) {
-      canvas.drawLine(Offset(i, 0), Offset(i, size.height), paint);
+    const spacing = 48.0;
+    for (double x = 0; x < size.width; x += spacing) {
+      canvas.drawLine(Offset(x, 0), Offset(x, size.height), gridPaint);
     }
-    for (double i = 0; i < size.height; i += 40) {
-      canvas.drawLine(Offset(0, i), Offset(size.width, i), paint);
+    for (double y = 0; y < size.height; y += spacing) {
+      canvas.drawLine(Offset(0, y), Offset(size.width, y), gridPaint);
     }
+
+    final center = Offset(size.width / 2, size.height / 2);
+    final ringPaint = Paint()
+      ..color = FixoraColors.border.withValues(alpha: 0.6)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.0;
+
+    canvas.drawCircle(center, 70, ringPaint);
+    canvas.drawCircle(center, 130, ringPaint);
+    canvas.drawCircle(center, 190, ringPaint);
   }
 
   @override

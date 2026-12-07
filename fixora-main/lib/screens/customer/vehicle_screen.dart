@@ -1,7 +1,14 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../../providers/app_state.dart';
+import '../../theme/fixora_colors.dart';
+import '../../theme/fixora_spacing.dart';
+import '../../theme/fixora_typography.dart';
+import '../../utils/page_transitions.dart';
+import '../../widgets/fixora_buttons.dart';
+import '../../widgets/fixora_common.dart';
+import '../../widgets/fixora_service_cards.dart';
 import 'problem_description_screen.dart';
 
 class VehicleItem {
@@ -34,146 +41,129 @@ class _VehicleScreenState extends State<VehicleScreen> {
     VehicleItem('Auto', 'assets/images/vehicles/auto_rickshaw_3d.png'),
   ];
 
+  void _handleNext() {
+    if (_selectedIndex == -1) return;
+    final appState = Provider.of<AppState>(context, listen: false);
+    final selectedLabel = vehicles[_selectedIndex].name.toLowerCase();
+
+    final baseCat = appState.categories.firstWhere(
+      (cat) => !cat.isHome,
+      orElse: () => appState.categories.isNotEmpty
+          ? appState.categories.last
+          : ServiceCategory(
+              id: 'vehicle-breakdown',
+              name: 'Vehicle Breakdown & Roadside Assistance',
+              iconName: 'directions_car',
+              description: 'Roadside Care',
+              isHome: false,
+              items: [],
+            ),
+    );
+
+    ServiceItem? preferredItem;
+    if (selectedLabel.contains('motor') || selectedLabel.contains('bicycle')) {
+      for (final item in baseCat.items) {
+        if (item.slug.contains('two-wheeler') ||
+            item.name.toLowerCase().contains('two-wheeler')) {
+          preferredItem = item;
+          break;
+        }
+      }
+    }
+    final orderedItems = preferredItem == null
+        ? baseCat.items
+        : [
+            preferredItem,
+            ...baseCat.items.where((i) => i.id != preferredItem!.id),
+          ];
+    final targetCat = ServiceCategory(
+      id: baseCat.id,
+      name: baseCat.name,
+      iconName: baseCat.iconName,
+      description: baseCat.description,
+      items: orderedItems,
+      isHome: baseCat.isHome,
+    );
+    Navigator.of(context).push(
+      SmoothPageRoute(
+        page: ProblemDescriptionScreen(category: targetCat),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final width = MediaQuery.sizeOf(context).width;
+    final horizontalPad = FixoraSpacing.horizontalPadding(context);
+    final crossAxisCount = width >= 600 ? 3 : 2;
+
     return Scaffold(
-      backgroundColor: const Color(0xFF0F0F0F),
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Colors.white),
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-        title: Row(
-          children: [
-            const Icon(Icons.directions_car_rounded, color: Colors.white, size: 28),
-            const SizedBox(width: 12),
-            Text(
-              'Vehicle',
-              style: GoogleFonts.outfit(
-                color: Colors.white,
-                fontSize: 20,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-          ],
-        ),
+      backgroundColor: FixoraColors.primaryBackground,
+      appBar: const FixoraAppBar(
+        title: 'Vehicle Care',
+        subtitle: 'Select your vehicle type',
       ),
       body: SafeArea(
+        top: false,
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Expanded(
               child: GridView.builder(
-                padding: const EdgeInsets.all(20),
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 2,
-                  crossAxisSpacing: 16,
-                  mainAxisSpacing: 16,
-                  childAspectRatio: 1.1, // slightly taller than wide
+                padding: EdgeInsets.all(horizontalPad),
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: crossAxisCount,
+                  crossAxisSpacing: FixoraSpacing.sm,
+                  mainAxisSpacing: FixoraSpacing.sm,
+                  childAspectRatio: width < 360 ? 0.92 : 1.0,
                 ),
                 itemCount: vehicles.length,
                 itemBuilder: (context, index) {
                   final item = vehicles[index];
-                  final isSelected = _selectedIndex == index;
-
-                  return GestureDetector(
+                  return FixoraServiceGridTile(
+                    name: item.name,
+                    assetPath: item.imagePath,
+                    isSelected: _selectedIndex == index,
                     onTap: () {
-                      setState(() {
-                        _selectedIndex = index;
-                      });
+                      HapticFeedback.selectionClick();
+                      setState(() => _selectedIndex = index);
                     },
-                    child: Container(
-                      decoration: BoxDecoration(
-                        color: isSelected 
-                            ? const Color(0xFF39FF14).withValues(alpha: 0.1) // Transparent electric green
-                            : const Color(0xFF151515),
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(
-                          color: isSelected 
-                              ? const Color(0xFF39FF14) // Electric green border
-                              : const Color(0xFFFF5A00).withValues(alpha: 0.1), // Orange subtle border
-                          width: isSelected ? 1.5 : 1.0,
-                        ),
-                        boxShadow: [
-                          if (isSelected)
-                            BoxShadow(
-                              color: const Color(0xFF39FF14).withValues(alpha: 0.2),
-                              blurRadius: 12,
-                              spreadRadius: 2,
-                            )
-                          else
-                            BoxShadow(
-                              color: const Color(0xFFFF5A00).withValues(alpha: 0.15),
-                              blurRadius: 15,
-                              spreadRadius: 2,
-                            )
-                        ],
-                      ),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Image.asset(
-                            item.imagePath,
-                            width: 60,
-                            height: 60,
-                            fit: BoxFit.contain,
-                            color: isSelected ? const Color(0xFF39FF14) : null,
-                          ),
-                          const SizedBox(height: 12),
-                          Text(
-                            item.name,
-                            textAlign: TextAlign.center,
-                            style: GoogleFonts.outfit(
-                              color: Colors.white,
-                              fontSize: 14,
-                              fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
                   );
                 },
               ),
             ),
-            // Next Button
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 40, vertical: 24),
-              child: SizedBox(
-                width: double.infinity,
-                height: 50,
-                child: ElevatedButton(
-                  onPressed: () {
-                    if (_selectedIndex != -1) {
-                      // Navigate to BookServiceScreen with an Auto category
-                      final appState = Provider.of<AppState>(context, listen: false);
-                      final targetCat = appState.categories.firstWhere(
-                        (cat) => !cat.isHome, // Get a vehicle category
-                        orElse: () => appState.categories.isNotEmpty ? appState.categories.last : ServiceCategory(id: 'dummy', name: 'Auto Services', iconName: 'directions_car', description: 'Auto Care', isHome: false, items: []),
-                      );
-                      Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (context) => ProblemDescriptionScreen(category: targetCat),
-                        ),
-                      );
-                    }
-                  },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFFFF5A00).withValues(alpha: 0.15),
-                    side: const BorderSide(color: Color(0xFFFF5A00), width: 1.5),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                    elevation: 0,
-                  ),
-                  child: Text(
-                    'Next',
-                    style: GoogleFonts.outfit(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w700,
-                      color: const Color(0xFFFF5A00),
-                    ),
-                  ),
+            Container(
+              padding: EdgeInsets.fromLTRB(
+                horizontalPad,
+                FixoraSpacing.sm,
+                horizontalPad,
+                FixoraSpacing.md,
+              ),
+              decoration: const BoxDecoration(
+                color: FixoraColors.secondaryBackground,
+                border: Border(
+                  top: BorderSide(color: FixoraColors.borderSubtle),
                 ),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (_selectedIndex != -1) ...[
+                    Text(
+                      'Selected: ${vehicles[_selectedIndex].name}',
+                      style: FixoraTypography.caption.copyWith(
+                        color: FixoraColors.primaryAccent,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: FixoraSpacing.xs),
+                  ],
+                  FixoraPrimaryButton(
+                    label: 'Next',
+                    icon: Icons.arrow_forward_rounded,
+                    onPressed: _selectedIndex == -1 ? null : _handleNext,
+                  ),
+                ],
               ),
             ),
           ],

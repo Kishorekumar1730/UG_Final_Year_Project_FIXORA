@@ -126,7 +126,7 @@ def update_current_user_profile(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    if current_user.role == "provider":
+    if current_user.role in ("service_provider", "provider"):
         prov_payload = ProviderProfileUpdateRequest(
             full_name=payload.full_name,
             phone_number=payload.phone_number,

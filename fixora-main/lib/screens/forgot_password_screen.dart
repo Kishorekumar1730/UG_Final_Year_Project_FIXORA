@@ -1,11 +1,16 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../providers/app_state.dart';
+import '../services/auth_service.dart';
+import '../theme/fixora_colors.dart';
+import '../theme/fixora_spacing.dart';
+import '../theme/fixora_typography.dart';
 import '../utils/translations.dart';
 import '../widgets/fixora_brand_logo.dart';
-import '../widgets/neumorphic_button.dart';
-import '../services/auth_service.dart';
+import '../widgets/fixora_buttons.dart';
+import '../widgets/fixora_card.dart';
+import '../widgets/fixora_common.dart';
+import '../widgets/fixora_input_field.dart';
 
 class ForgotPasswordScreen extends StatefulWidget {
   const ForgotPasswordScreen({super.key});
@@ -25,7 +30,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
     super.dispose();
   }
 
-  void _sendReset() async {
+  Future<void> _sendReset() async {
     if (_emailController.text.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Please enter your email address.')),
@@ -35,7 +40,8 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
 
     setState(() => _isSending = true);
 
-    final result = await _authService.sendPasswordResetEmail(_emailController.text);
+    final result =
+        await _authService.sendPasswordResetEmail(_emailController.text);
 
     if (!mounted) return;
     setState(() => _isSending = false);
@@ -43,16 +49,21 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
     if (result.isSuccess) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Password reset link sent to your email address!'),
-          backgroundColor: Colors.green,
+          backgroundColor: FixoraColors.success,
+          content: Text(
+            'Password reset link sent to your email address!',
+            style: TextStyle(color: Colors.black, fontWeight: FontWeight.w600),
+          ),
         ),
       );
       Navigator.of(context).pop();
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(result.errorMessage ?? 'Failed to send reset email.'),
-          backgroundColor: Colors.redAccent,
+          backgroundColor: FixoraColors.error,
+          content: Text(
+            result.errorMessage ?? 'Failed to send reset email.',
+          ),
         ),
       );
     }
@@ -60,89 +71,88 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
 
   @override
   Widget build(BuildContext context) {
-    Provider.of<AppState>(context); // listen for language changes
+    Provider.of<AppState>(context);
+    final horizontalPad = FixoraSpacing.horizontalPadding(context);
+
     return Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white70),
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-      ),
+      backgroundColor: FixoraColors.primaryBackground,
+      appBar: const FixoraAppBar(title: 'Password Recovery'),
       body: Stack(
         children: [
-          // Clean Obsidian Ambient Gradient Backdrop
           Container(
             decoration: const BoxDecoration(
-              gradient: RadialGradient(
-                center: Alignment(0.0, -0.5),
-                radius: 1.15,
-                colors: [
-                  Color(0xFF17202D),
-                  Color(0xFF0C1015),
-                ],
-              ),
+              gradient: FixoraColors.subtleAmbientRadial,
             ),
           ),
           SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 16.0),
+            top: false,
+            child: SingleChildScrollView(
+              padding: EdgeInsets.fromLTRB(
+                horizontalPad,
+                FixoraSpacing.lg,
+                horizontalPad,
+                FixoraSpacing.xl,
+              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const SizedBox(height: 16),
                   const Center(
                     child: FixoraBrandLogo(size: 72, showGlow: true),
                   ),
-                  const SizedBox(height: 24),
-                  Text(
-                    Translations.getText(context, 'forgot_password'),
-                    textAlign: TextAlign.center,
-                    style: GoogleFonts.outfit(
-                      fontSize: 28,
-                      fontWeight: FontWeight.w700,
-                      color: Colors.white,
-                    ),
-                  ),
-                  const SizedBox(height: 24),
-                  Text(
-                    Translations.getText(context, 'enter_email_to_reset'),
-                    textAlign: TextAlign.center,
-                    style: GoogleFonts.outfit(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w300,
-                      color: const Color(0xFFB0B0B0),
-                    ),
-                  ),
-                  const SizedBox(height: 32),
-                  TextFormField(
-                    controller: _emailController,
-                    keyboardType: TextInputType.emailAddress,
-                    style: GoogleFonts.outfit(color: Colors.white, fontSize: 15),
-                    decoration: InputDecoration(
-                      hintText: Translations.getText(context, 'email_hint'),
-                      hintStyle: GoogleFonts.outfit(color: Colors.grey[600], fontSize: 14),
-                      prefixIcon: const Icon(Icons.email_outlined, color: Color(0xFFC5A059), size: 20),
-                      filled: true,
-                      fillColor: Colors.white.withValues(alpha: 0.04),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.1)),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 24),
-                  NeumorphicButton(
-                    baseColor: const Color(0xFFC5A059),
-                    onPressed: _isSending ? () {} : _sendReset,
-                    child: _isSending
-                        ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.black))
-                        : Text(
-                            'Send Reset Link',
-                            style: GoogleFonts.outfit(fontSize: 14, fontWeight: FontWeight.w600, color: Colors.black),
+                  const SizedBox(height: FixoraSpacing.lg),
+                  FixoraCard(
+                    padding: const EdgeInsets.all(FixoraSpacing.lg),
+                    borderRadius: FixoraSpacing.radiusXl,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          'ACCOUNT RECOVERY',
+                          textAlign: TextAlign.center,
+                          style: FixoraTypography.eyebrow,
+                        ),
+                        const SizedBox(height: FixoraSpacing.xs),
+                        Text(
+                          Translations.getText(context, 'forgot_password'),
+                          textAlign: TextAlign.center,
+                          style: FixoraTypography.headlineLarge,
+                        ),
+                        const SizedBox(height: FixoraSpacing.xs),
+                        Text(
+                          Translations.getText(
+                            context,
+                            'enter_email_to_reset',
+                          ).isNotEmpty
+                              ? Translations.getText(
+                                  context,
+                                  'enter_email_to_reset',
+                                )
+                              : 'Enter your registered email address to request a password reset.',
+                          textAlign: TextAlign.center,
+                          style: FixoraTypography.bodyMedium,
+                        ),
+                        const SizedBox(height: FixoraSpacing.lg),
+                        FixoraInputField(
+                          controller: _emailController,
+                          label: Translations.getText(
+                            context,
+                            'email_address',
                           ),
+                          hintText: Translations.getText(context, 'email_hint'),
+                          prefixIcon: Icons.email_outlined,
+                          keyboardType: TextInputType.emailAddress,
+                          textInputAction: TextInputAction.done,
+                          onFieldSubmitted: (_) =>
+                              _isSending ? null : _sendReset(),
+                        ),
+                        const SizedBox(height: FixoraSpacing.lg),
+                        FixoraPrimaryButton(
+                          label: 'Send Reset Link',
+                          isLoading: _isSending,
+                          onPressed: _isSending ? null : _sendReset,
+                        ),
+                      ],
+                    ),
                   ),
                 ],
               ),

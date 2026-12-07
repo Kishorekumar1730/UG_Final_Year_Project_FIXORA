@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
-import '../core/constants/colors.dart';
+import '../theme/fixora_colors.dart';
+import '../theme/fixora_spacing.dart';
 
 /// Official FIXORA EXPERT Brand Emblem Widget.
-/// Renders the cohesive copper-gold & precision-teal geometric shield-wrench
-/// emblem used across Onboarding, Auth, Home AppBar, and Operational screens.
+/// Aligned with FIXORA-main Dark Automotive-Tech emblem lockup.
 class FixoraLogo extends StatelessWidget {
   final double size;
   final bool withGlow;
@@ -30,41 +30,42 @@ class FixoraLogo extends StatelessWidget {
       height: size,
       padding: EdgeInsets.all(innerPadding),
       decoration: BoxDecoration(
-        gradient: withBorder
-            ? const LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-                  Color(0xFF0A2C31),
-                  Color(0xFF052125),
-                ],
-              )
-            : null,
+        color: withBorder ? FixoraColors.cardBackground : null,
         borderRadius: BorderRadius.circular(squircleRadius),
         boxShadow: withGlow
             ? [
                 BoxShadow(
-                  color: AppColors.copperGold.withValues(alpha: 0.34),
-                  offset: const Offset(0, 4),
-                  blurRadius: size * 0.26,
+                  color: FixoraColors.primaryAccent.withValues(alpha: 0.22),
+                  blurRadius: 28,
+                  spreadRadius: 1,
                 ),
-                BoxShadow(
-                  color: const Color(0xFF14B8A6).withValues(alpha: 0.22),
-                  offset: const Offset(0, 2),
-                  blurRadius: size * 0.18,
+                const BoxShadow(
+                  color: Color(0x66000000),
+                  blurRadius: 20,
+                  offset: Offset(0, 10),
                 ),
               ]
-            : null,
+            : (withBorder ? FixoraSpacing.cardShadow : null),
         border: withBorder
             ? Border.all(
-                color: AppColors.copperGold.withValues(alpha: 0.85),
-                width: (size * 0.02).clamp(1.2, 2.8),
+                color: withGlow
+                    ? FixoraColors.primaryAccent.withValues(alpha: 0.35)
+                    : FixoraColors.border,
+                width: 1.2,
               )
             : null,
       ),
-      child: Image.asset(
-        'assets/images/fixora_expert_emblem.png',
-        fit: fit,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(squircleRadius),
+        child: Image.asset(
+          'assets/images/fixora_expert_emblem.png',
+          fit: fit,
+          errorBuilder: (_, __, ___) => Icon(
+            Icons.build_circle_rounded,
+            size: size * 0.52,
+            color: FixoraColors.primaryAccent,
+          ),
+        ),
       ),
     );
   }

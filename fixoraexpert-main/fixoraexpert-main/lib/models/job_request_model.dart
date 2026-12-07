@@ -93,19 +93,26 @@ class JobRequestModel {
     // Normalize status from legacy 'pending'
     String rawStatus = (json['status'] ?? 'AVAILABLE').toString();
     final lowerStatus = rawStatus.toLowerCase();
-    if (lowerStatus == 'pending' || lowerStatus == 'available') {
+    if (lowerStatus == 'pending' ||
+        lowerStatus == 'available' ||
+        lowerStatus == 'requested' ||
+        lowerStatus == 'matching' ||
+        lowerStatus == 'assigned') {
       rawStatus = 'AVAILABLE';
     } else if (lowerStatus == 'accepted') {
       rawStatus = 'ACCEPTED';
     } else if (lowerStatus == 'completed') {
       rawStatus = 'COMPLETED';
-    } else if (lowerStatus == 'declined') {
+    } else if (lowerStatus == 'declined' ||
+        lowerStatus == 'cancelled' ||
+        lowerStatus == 'rejected') {
       rawStatus = 'DECLINED';
-    } else if (lowerStatus == 'en_route') {
+    } else if (lowerStatus == 'en_route' || lowerStatus == 'on_the_way') {
       rawStatus = 'EN_ROUTE';
     } else if (lowerStatus == 'arrived') {
       rawStatus = 'ARRIVED';
-    } else if (lowerStatus == 'service_started') {
+    } else if (lowerStatus == 'service_started' ||
+        lowerStatus == 'in_progress') {
       rawStatus = 'SERVICE_STARTED';
     }
 
@@ -287,8 +294,12 @@ class JobRequestModel {
     final dKm = (json['distance_km'] as num?)?.toDouble() ?? (json['distanceKm'] as num?)?.toDouble() ?? 0.0;
     final distText = json['distance'] ?? (dKm > 0 ? '${dKm.toStringAsFixed(1)} km' : '2.4 km');
 
-    final rawEst = json['estimated_price'] ?? json['estimatedPrice'];
-    final estPriceStr = rawEst != null ? (rawEst.toString().startsWith('₹') ? rawEst.toString() : '₹$rawEst') : '₹450 – ₹800';
+    final rawEst = json['final_price'] ?? json['estimated_price'] ?? json['estimatedPrice'];
+    final num? estNum = rawEst is num ? rawEst : num.tryParse(rawEst?.toString() ?? '');
+    final int estInt = estNum?.round() ?? 450;
+    final estPriceStr = rawEst != null
+        ? (rawEst.toString().startsWith('₹') ? rawEst.toString() : '₹$rawEst')
+        : '₹450 – ₹800';
 
     return JobRequestModel(
       id: bookingRef.isNotEmpty ? bookingRef : reqId,
@@ -315,8 +326,8 @@ class JobRequestModel {
       estimatedTravelTime: json['estimatedTravelTime'] ?? '8 min',
       scheduledDate: json['scheduledDate'] ?? 'Today',
       scheduledTime: json['scheduledTime'] ?? '4:30 PM',
-      estimateMin: (json['estimateMin'] as num?)?.toInt() ?? 450,
-      estimateMax: (json['estimateMax'] as num?)?.toInt() ?? 800,
+      estimateMin: (json['estimateMin'] as num?)?.toInt() ?? estInt,
+      estimateMax: (json['estimateMax'] as num?)?.toInt() ?? estInt,
       estimatedPrice: estPriceStr,
       customerName: customerNameText.isNotEmpty ? customerNameText : 'Customer',
       customerPhone: customerPhoneText.isNotEmpty ? customerPhoneText : '+91 98401 23456',

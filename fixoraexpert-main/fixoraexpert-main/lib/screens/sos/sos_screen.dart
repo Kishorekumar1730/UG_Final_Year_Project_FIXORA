@@ -74,7 +74,7 @@ class _SosScreenState extends State<SosScreen>
       'label': 'General Distress',
       'tamil': 'பொதுவான அவசரம்',
       'icon': Icons.sos_rounded,
-      'color': Color(0xFFC77A3B),
+      'color': const Color(0xFFFF6B2C),
     },
   ];
 
@@ -572,7 +572,7 @@ class _SosScreenState extends State<SosScreen>
 
     // If distress strobe flash is running, flash screen background
     final currentBg = _isStrobeActive
-        ? (_strobeFlash ? const Color(0xFFDC2626) : const Color(0xFF061719))
+        ? (_strobeFlash ? const Color(0xFFDC2626) : const Color(0xFF101214))
         : colors.background;
 
     return ValueListenableBuilder<EmergencyAlertModel?>(

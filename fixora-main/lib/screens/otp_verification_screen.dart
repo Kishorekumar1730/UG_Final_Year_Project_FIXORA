@@ -1,9 +1,13 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../providers/app_state.dart';
-import '../widgets/neumorphic_button.dart';
+import '../theme/fixora_colors.dart';
+import '../theme/fixora_spacing.dart';
+import '../theme/fixora_typography.dart';
 import '../utils/page_transitions.dart';
+import '../widgets/fixora_buttons.dart';
+import '../widgets/fixora_card.dart';
+import '../widgets/fixora_common.dart';
 import 'customer/customer_home.dart';
 import 'provider/provider_home.dart';
 
@@ -29,38 +33,24 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
   final List<FocusNode> _focusNodes = List.generate(4, (_) => FocusNode());
   bool _isLoading = false;
 
-  Color get _themeColor {
-    if (widget.role == UserRole.customer) {
-      return const Color(0xFFFF5A00); // FIXORA Electric Orange
-    }
-    return const Color(0xFFFFD700); // FIXORA Expert Gold
-  }
-
-  Color get _textColor {
-    if (widget.role == UserRole.customer) {
-      return Colors.white;
-    }
-    return Colors.black; // High contrast on Gold
-  }
-
   @override
   void dispose() {
-    for (var controller in _controllers) {
+    for (final controller in _controllers) {
       controller.dispose();
     }
-    for (var node in _focusNodes) {
+    for (final node in _focusNodes) {
       node.dispose();
     }
     super.dispose();
   }
 
   void _verifyOtp() {
-    final String otp = _controllers.map((c) => c.text).join();
+    final otp = _controllers.map((c) => c.text).join();
     if (otp.length < 4) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
+          backgroundColor: FixoraColors.error,
           content: Text('Please enter all 4 digits.'),
-          backgroundColor: Colors.redAccent,
         ),
       );
       return;
@@ -74,25 +64,27 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
 
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Email Verified Successfully!'),
-          backgroundColor: Colors.green,
+          backgroundColor: FixoraColors.success,
+          content: Text(
+            'Email Verified Successfully!',
+            style: TextStyle(color: Colors.black, fontWeight: FontWeight.w600),
+          ),
         ),
       );
 
       final appState = Provider.of<AppState>(context, listen: false);
       appState.login(
         widget.email,
-        "password123",
+        'password123',
         widget.role,
       );
 
-      // Navigate to respective Home Screen
       final Widget destination = widget.role == UserRole.customer
           ? const CustomerHome()
           : const ProviderHome();
 
       Navigator.of(context).pushAndRemoveUntil(
-        RollingPageRoute(page: destination),
+        SmoothPageRoute(page: destination),
         (route) => false,
       );
     });
@@ -105,157 +97,146 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
       } else {
         FocusScope.of(context).unfocus();
       }
-    } else {
-      if (index > 0) {
-        FocusScope.of(context).requestFocus(_focusNodes[index - 1]);
-      }
+    } else if (index > 0) {
+      FocusScope.of(context).requestFocus(_focusNodes[index - 1]);
     }
+    setState(() {});
   }
 
   Widget _buildOtpBox(int index) {
-    return Container(
-      width: 60,
-      height: 65,
-      margin: const EdgeInsets.symmetric(horizontal: 8),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.05),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: _themeColor.withValues(alpha: 0.5)),
-        boxShadow: [
-          BoxShadow(
-            color: _themeColor.withValues(alpha: 0.1),
-            blurRadius: 10,
-            spreadRadius: 1,
+    final hasValue = _controllers[index].text.isNotEmpty;
+    return Expanded(
+      child: Container(
+        constraints: const BoxConstraints(maxWidth: 58),
+        height: 60,
+        margin: const EdgeInsets.symmetric(horizontal: 5),
+        decoration: BoxDecoration(
+          color: FixoraColors.inputSurface,
+          borderRadius: BorderRadius.circular(FixoraSpacing.radiusMd),
+          border: Border.all(
+            color: hasValue ? FixoraColors.primaryAccent : FixoraColors.border,
+            width: hasValue ? 1.5 : 1,
           ),
-        ],
-      ),
-      child: TextField(
-        controller: _controllers[index],
-        focusNode: _focusNodes[index],
-        keyboardType: TextInputType.number,
-        textAlign: TextAlign.center,
-        maxLength: 1,
-        style: GoogleFonts.outfit(
-          fontSize: 24,
-          fontWeight: FontWeight.bold,
-          color: Colors.white,
         ),
-        decoration: const InputDecoration(
-          counterText: "",
-          border: InputBorder.none,
+        child: TextField(
+          controller: _controllers[index],
+          focusNode: _focusNodes[index],
+          keyboardType: TextInputType.number,
+          textAlign: TextAlign.center,
+          maxLength: 1,
+          cursorColor: FixoraColors.primaryAccent,
+          style: FixoraTypography.headlineLarge,
+          decoration: const InputDecoration(
+            counterText: '',
+            border: InputBorder.none,
+            enabledBorder: InputBorder.none,
+            focusedBorder: InputBorder.none,
+            filled: false,
+            contentPadding: EdgeInsets.zero,
+          ),
+          onChanged: (value) => _onChanged(value, index),
         ),
-        onChanged: (value) => _onChanged(value, index),
       ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final horizontalPad = FixoraSpacing.horizontalPadding(context);
+
     return Scaffold(
-      backgroundColor: const Color(0xFF0D0D0D),
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(
-            Icons.arrow_back_ios_new_rounded,
-            color: Colors.white70,
-          ),
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-      ),
+      backgroundColor: FixoraColors.primaryBackground,
+      appBar: const FixoraAppBar(title: 'Verification'),
       body: SafeArea(
+        top: false,
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24.0),
+          padding: EdgeInsets.all(horizontalPad),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const SizedBox(height: 40),
-              Icon(
-                Icons.mark_email_read_outlined,
-                size: 80,
-                color: _themeColor,
-              ),
-              const SizedBox(height: 24),
-              Text(
-                'Verify Your Email',
-                textAlign: TextAlign.center,
-                style: GoogleFonts.outfit(
-                  fontSize: 28,
-                  fontWeight: FontWeight.w700,
-                  color: Colors.white,
-                ),
-              ),
-              const SizedBox(height: 12),
-              Text(
-                'We have sent a 4-digit code to\n${widget.email}',
-                textAlign: TextAlign.center,
-                style: GoogleFonts.outfit(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w300,
-                  color: Colors.white70,
-                  height: 1.5,
-                ),
-              ),
-              const SizedBox(height: 40),
-
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: List.generate(4, (index) => _buildOtpBox(index)),
-              ),
-
-              const SizedBox(height: 40),
-
-              NeumorphicButton(
-                baseColor: _themeColor,
-                onPressed: _isLoading ? () {} : _verifyOtp,
-                child: _isLoading
-                    ? SizedBox(
-                        width: 24,
-                        height: 24,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: _textColor,
+              const SizedBox(height: FixoraSpacing.lg),
+              FixoraCard(
+                padding: const EdgeInsets.all(FixoraSpacing.xl),
+                borderRadius: FixoraSpacing.radiusXl,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 68,
+                        height: 68,
+                        decoration: BoxDecoration(
+                          color: FixoraColors.accentSoftFill,
+                          borderRadius: BorderRadius.circular(
+                            FixoraSpacing.radiusLg,
+                          ),
+                          border: Border.all(
+                            color: FixoraColors.primaryAccent
+                                .withValues(alpha: 0.4),
+                          ),
                         ),
-                      )
-                    : Text(
-                        'Verify',
-                        style: GoogleFonts.outfit(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w600,
-                          color: _textColor,
-                          letterSpacing: 1.5,
+                        child: const Icon(
+                          Icons.mark_email_read_outlined,
+                          size: 34,
+                          color: FixoraColors.primaryAccent,
                         ),
                       ),
-              ),
-              const SizedBox(height: 24),
-
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Text(
-                    "Didn't receive code? ",
-                    style: GoogleFonts.outfit(
-                      color: Colors.white60,
-                      fontSize: 13,
                     ),
-                  ),
-                  GestureDetector(
-                    onTap: () {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('OTP Resent!')),
-                      );
-                    },
-                    child: Text(
-                      'Resend',
-                      style: GoogleFonts.outfit(
-                        color: _themeColor,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
+                    const SizedBox(height: FixoraSpacing.md),
+                    Text(
+                      'Verify Your Email',
+                      textAlign: TextAlign.center,
+                      style: FixoraTypography.headlineLarge,
+                    ),
+                    const SizedBox(height: FixoraSpacing.xs),
+                    Text(
+                      'We have sent a 4-digit code to\n${widget.email}',
+                      textAlign: TextAlign.center,
+                      style: FixoraTypography.bodyMedium,
+                    ),
+                    const SizedBox(height: FixoraSpacing.xl),
+                    Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 280),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: List.generate(4, _buildOtpBox),
+                        ),
                       ),
                     ),
-                  ),
-                ],
+                    const SizedBox(height: FixoraSpacing.xl),
+                    FixoraPrimaryButton(
+                      label: 'Verify Code',
+                      isLoading: _isLoading,
+                      onPressed: _isLoading ? null : _verifyOtp,
+                    ),
+                    const SizedBox(height: FixoraSpacing.md),
+                    Wrap(
+                      alignment: WrapAlignment.center,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          "Didn't receive code? ",
+                          style: FixoraTypography.bodySmall,
+                        ),
+                        GestureDetector(
+                          onTap: () {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(content: Text('OTP Resent!')),
+                            );
+                          },
+                          child: Text(
+                            'Resend',
+                            style: FixoraTypography.bodySmall.copyWith(
+                              color: FixoraColors.primaryAccent,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
             ],
           ),

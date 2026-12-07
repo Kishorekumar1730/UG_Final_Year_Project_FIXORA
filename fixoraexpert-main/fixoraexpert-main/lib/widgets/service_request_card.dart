@@ -1,9 +1,10 @@
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import '../../core/constants/colors.dart';
 import '../../models/job_request_model.dart';
 import '../../models/technician_model.dart';
 import '../services/app_localization.dart';
+import '../theme/fixora_colors.dart';
+import '../theme/fixora_spacing.dart';
 import 'problem_image_viewer.dart';
 
 class ServiceRequestCard extends StatelessWidget {
@@ -49,47 +50,17 @@ class ServiceRequestCard extends StatelessWidget {
     final isUrgent = request.urgency.toLowerCase() == 'high' ||
         request.urgency.toLowerCase() == 'emergency';
 
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(20),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-        child: Container(
-          margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-          decoration: BoxDecoration(
-            // Half & Half Mild Dual-Tone Apple Glass Gradient
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [
-                colors.isDark
-                    ? const Color(0xFF0F3238).withOpacity(0.72) // Mild frosted deep teal half
-                    : const Color(0xFFE2EEF0).withOpacity(0.85),
-                colors.isDark
-                    ? const Color(0xFF2E1C12).withOpacity(0.68) // Mild frosted warm copper half
-                    : const Color(0xFFF8ECE2).withOpacity(0.85),
-              ],
-            ),
-            borderRadius: BorderRadius.circular(20),
-            // Specular Apple glass reflection edge
-            border: Border.all(
-              color: isUrgent
-                  ? const Color(0xFFEF4444).withOpacity(0.85)
-                  : Colors.white.withOpacity(colors.isDark ? 0.16 : 0.40),
-              width: 1.2,
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withOpacity(colors.isDark ? 0.38 : 0.08),
-                blurRadius: 16,
-                offset: const Offset(0, 5),
-              ),
-              BoxShadow(
-                color: colors.copperGold.withOpacity(0.08),
-                blurRadius: 12,
-                offset: const Offset(0, -1),
-              ),
-            ],
-          ),
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+      decoration: BoxDecoration(
+        gradient: FixoraColors.cardGradient,
+        borderRadius: BorderRadius.circular(FixoraSpacing.radiusLg),
+        border: Border.all(
+          color: isUrgent ? FixoraColors.error : FixoraColors.border,
+          width: isUrgent ? 1.4 : 1.0,
+        ),
+        boxShadow: FixoraSpacing.cardShadow,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -636,10 +607,8 @@ class ServiceRequestCard extends StatelessWidget {
           ),
         ],
       ),
-    ),
-  ),
-);
-}
+    );
+  }
 
   /// Builds the thumbnail, multi-image horizontal gallery, or clean placeholder
   Widget _buildProblemPhotoSection(BuildContext context, ThemeColors colors) {

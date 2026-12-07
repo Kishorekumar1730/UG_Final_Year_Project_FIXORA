@@ -1,5 +1,6 @@
 from typing import Optional, Tuple
 from fastapi import HTTPException, status
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -20,7 +21,7 @@ def register_customer(db: Session, data: CustomerRegisterRequest) -> Tuple[User,
     record and the linked CustomerProfile within a single transaction.
     """
     # 1. Uniqueness check for email
-    if db.query(User).filter(User.email == data.email.lower().strip()).first():
+    if db.query(User).filter(func.lower(User.email) == data.email.lower().strip()).first():
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail=f"An account with email '{data.email}' already exists.",
@@ -84,7 +85,7 @@ def register_provider(db: Session, data: ProviderRegisterRequest) -> Tuple[User,
     record and the linked ProviderProfile within a single transaction.
     """
     # 1. Uniqueness checks
-    if db.query(User).filter(User.email == data.email.lower().strip()).first():
+    if db.query(User).filter(func.lower(User.email) == data.email.lower().strip()).first():
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail=f"An account with email '{data.email}' already exists.",
@@ -162,7 +163,7 @@ def authenticate_user(
     
     # Query by case-insensitive email or direct phone number match
     user = db.query(User).filter(
-        (User.email == identifier.lower()) | (User.phone_number == identifier)
+        (func.lower(User.email) == identifier.lower()) | (User.phone_number == identifier)
     ).first()
 
     if not user:

@@ -167,6 +167,12 @@ def execute_matching_workflow(
                 detail=f"Target booking for matching not found.",
             )
 
+        if booking.status in ("completed", "cancelled", "rejected"):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Cannot run matching on a booking with status '{booking.status}'.",
+            )
+
         service_item = booking.service_item
         target_lat = booking.service_latitude
         target_lon = booking.service_longitude
@@ -188,7 +194,7 @@ def execute_matching_workflow(
     else:
         # Fallback to general first service item
         service_item = db.query(ServiceItem).first()
-        if request_data.customer_latitude is not None:
+        if request_data.customer_latitude is not None and request_data.customer_longitude is not None:
             target_lat = request_data.customer_latitude
             target_lon = request_data.customer_longitude
 
@@ -198,61 +204,87 @@ def execute_matching_workflow(
             detail="Cannot execute matching without a valid service item.",
         )
 
-    # 2. Stage 1: Candidate Filtering (Online Status & Geofence Verification)
+    # 2. Stage 1: Hard Eligibility, Online Status, Skill & Geofence Filtering
     providers_query = (
         db.query(ProviderProfile)
         .join(User, User.id == ProviderProfile.user_id)
         .options(
             joinedload(ProviderProfile.user),
-            joinedload(ProviderProfile.capabilities),
-            joinedload(ProviderProfile.assignments),
+            joinedload(ProviderProfile.capabilities).joinedload(ProviderCapability.service_item),
+            joinedload(ProviderProfile.assignments).joinedload(ProviderAssignment.booking),
         )
-        .filter(User.is_active == True)
+        .filter(
+            User.is_active == True,
+            ProviderProfile.is_online == True,
+            ProviderProfile.verification_status.in_(["verified", "approved"]),
+        )
     )
 
-    all_providers = providers_query.all()
-
-    # Prioritize online providers; if none online in development, allow all active providers
-    online_providers = [p for p in all_providers if p.is_online]
-    candidates_pool = online_providers if len(online_providers) > 0 else all_providers
+    candidates_pool = providers_query.all()
 
     max_radius = request_data.max_distance_km or 35.0
     eligible_candidates: List[Tuple[ProviderProfile, float, Optional[ProviderCapability], int]] = []
 
-    for prov in candidates_pool:
-        # Distance calculation
-        prov_lat = prov.current_latitude if prov.current_latitude is not None else 13.0827
-        prov_lon = prov.current_longitude if prov.current_longitude is not None else 80.2107
-        dist = calculate_haversine_distance(target_lat, target_lon, prov_lat, prov_lon)
+    # Track providers who already declined this booking so we don't re-recommend them
+    declined_provider_ids = set()
+    if booking and booking.assignments:
+        declined_provider_ids = {
+            a.provider_profile_id
+            for a in booking.assignments
+            if a.status in ("rejected", "declined")
+        }
 
-        # Geofence check
+    for prov in candidates_pool:
+        if prov.id in declined_provider_ids:
+            continue
+
+        # Require valid GPS coordinates for location-based geofence matching
+        if prov.current_latitude is None or prov.current_longitude is None:
+            continue
+
+        dist = calculate_haversine_distance(
+            target_lat, target_lon, prov.current_latitude, prov.current_longitude
+        )
+
+        # Strict geofence check
         allowed_radius = max(prov.service_radius_km or 15.0, 5.0)
         if dist > max_radius or dist > allowed_radius:
             continue
 
-        # Capability matching
-        matching_cap = next(
+        # Strict skill/category eligibility matching:
+        # 1) Exact requested service capability, or
+        # 2) Same service category capability (no cross-category leakage)
+        exact_cap = next(
             (c for c in prov.capabilities if c.service_item_id == service_item.id),
             None,
         )
+        cat_cap = None
+        if exact_cap is None:
+            cat_cap = next(
+                (
+                    c
+                    for c in prov.capabilities
+                    if c.service_item is not None
+                    and c.service_item.category_id == service_item.category_id
+                ),
+                None,
+            )
+        matching_cap = exact_cap or cat_cap
+        if matching_cap is None:
+            continue
 
-        # Calculate active workload
+        # Calculate active workload ignoring cancelled/completed/rejected bookings
         active_jobs = sum(
-            1 for a in prov.assignments
+            1
+            for a in prov.assignments
             if a.status in ["accepted", "on_the_way", "arrived", "in_progress"]
+            and (
+                a.booking is None
+                or a.booking.status in ["accepted", "on_the_way", "arrived", "in_progress"]
+            )
         )
 
         eligible_candidates.append((prov, dist, matching_cap, active_jobs))
-
-    # If geofence was too tight and 0 candidates returned, relax to include nearest candidates
-    if not eligible_candidates and candidates_pool:
-        for prov in candidates_pool:
-            prov_lat = prov.current_latitude if prov.current_latitude is not None else 13.0827
-            prov_lon = prov.current_longitude if prov.current_longitude is not None else 80.2107
-            dist = calculate_haversine_distance(target_lat, target_lon, prov_lat, prov_lon)
-            matching_cap = next((c for c in prov.capabilities if c.service_item_id == service_item.id), None)
-            active_jobs = sum(1 for a in prov.assignments if a.status in ["accepted", "on_the_way", "arrived", "in_progress"])
-            eligible_candidates.append((prov, dist, matching_cap, active_jobs))
 
     # 3. Stage 2: Feature Construction & ML Inference
     model = MatchingEngineService.get_model()
@@ -376,6 +408,7 @@ def execute_matching_workflow(
     # 4. Stage 3: Audit Trail Persistence (MatchingRequest & MatchingResult)
     matching_req_id = 0
     if booking:
+        prev_status = booking.status
         # Update booking status to matching
         booking.status = "matching"
 
@@ -392,7 +425,7 @@ def execute_matching_workflow(
         db.flush()  # Acquire matching_record.id
         matching_req_id = matching_record.id
 
-        # Insert results
+        # Insert results (selected_for_dispatch stays False until explicit dispatch)
         for cand in ranked_candidates:
             res_entry = MatchingResult(
                 matching_request_id=matching_record.id,
@@ -402,14 +435,14 @@ def execute_matching_workflow(
                 distance_km=cand.distance_km,
                 rating_snapshot=cand.average_rating,
                 jobs_completed_snapshot=cand.completed_jobs_count,
-                selected_for_dispatch=(cand.rank_position == 1),
+                selected_for_dispatch=False,
             )
             db.add(res_entry)
 
         # Append to booking status history
         history_entry = BookingStatusHistory(
             booking_id=booking.id,
-            from_status="requested",
+            from_status=prev_status,
             to_status="matching",
             changed_by_user_id=current_user.id if current_user else None,
             notes=f"AI/ML Provider matching executed: {len(ranked_candidates)} candidates ranked ({execution_time_ms} ms).",
@@ -468,23 +501,56 @@ def dispatch_matched_provider_to_booking(
             detail="Forbidden: You are not authorized to dispatch providers for this booking.",
         )
 
-    # Provider verification
-    provider = db.query(ProviderProfile).filter(ProviderProfile.id == dispatch_data.provider_profile_id).first()
+    # Booking lifecycle guard
+    if booking.status not in ("requested", "matching", "assigned"):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Cannot dispatch provider to booking with status '{booking.status}'.",
+        )
+
+    # Provider verification and eligibility checks
+    provider = (
+        db.query(ProviderProfile)
+        .options(joinedload(ProviderProfile.user))
+        .filter(ProviderProfile.id == dispatch_data.provider_profile_id)
+        .first()
+    )
     if not provider:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Provider profile #{dispatch_data.provider_profile_id} was not found.",
         )
 
+    if not provider.user or not provider.user.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Cannot dispatch to an inactive provider account.",
+        )
+
+    if not provider.is_online:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Cannot dispatch to an offline service provider.",
+        )
+
+    if provider.verification_status not in ("verified", "approved"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Cannot dispatch unverified provider (status: '{provider.verification_status}').",
+        )
+
     prev_status = booking.status
     booking.status = "assigned"
 
-    # Create or update assignment
+    # Expire prior open offered assignments before assigning new provider
     now = datetime.now(timezone.utc)
-    assignment = next(
-        (a for a in booking.assignments if a.provider_profile_id == provider.id),
-        None,
-    )
+    assignment = None
+    for existing_a in booking.assignments:
+        if existing_a.provider_profile_id == provider.id:
+            assignment = existing_a
+        elif existing_a.status == "offered":
+            existing_a.status = "expired"
+            existing_a.responded_at = now
 
     if assignment:
         assignment.status = "offered"
@@ -499,7 +565,15 @@ def dispatch_matched_provider_to_booking(
         )
         db.add(assignment)
 
-    # Mark matching result as dispatched if exists
+    # Clear prior dispatch flags on this booking and mark selected provider
+    booking_match_req_ids = [
+        r.id for r in db.query(MatchingRequest.id).filter(MatchingRequest.booking_id == booking.id).all()
+    ]
+    if booking_match_req_ids:
+        db.query(MatchingResult).filter(
+            MatchingResult.matching_request_id.in_(booking_match_req_ids)
+        ).update({"selected_for_dispatch": False}, synchronize_session=False)
+
     matching_result = (
         db.query(MatchingResult)
         .join(MatchingRequest, MatchingRequest.id == MatchingResult.matching_request_id)
@@ -507,6 +581,7 @@ def dispatch_matched_provider_to_booking(
             MatchingRequest.booking_id == booking.id,
             MatchingResult.provider_profile_id == provider.id,
         )
+        .order_by(MatchingResult.id.desc())
         .first()
     )
     if matching_result:

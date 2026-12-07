@@ -21,6 +21,7 @@ python-multipart>=0.0.9
 # Environment & Utilities
 python-dotenv>=1.0.0
 websockets>=12.0
+firebase-admin>=6.5.0
 
 # Machine Learning Foundations (Module 4)
 scikit-learn>=1.4.0

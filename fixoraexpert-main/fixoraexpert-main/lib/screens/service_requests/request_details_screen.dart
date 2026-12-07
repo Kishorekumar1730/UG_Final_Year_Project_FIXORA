@@ -53,7 +53,7 @@ class _RequestDetailsScreenState extends State<RequestDetailsScreen> {
         return DeclineRequestDialog(
           onConfirmDecline: (reason) async {
             // Update job status to declined
-            await JobService.updateJobStatus(
+            final declineRes = await JobService.updateJobStatus(
               requestId: widget.request.id,
               newStatus: 'DECLINED',
               technician: _technician,
@@ -61,6 +61,18 @@ class _RequestDetailsScreenState extends State<RequestDetailsScreen> {
 
             if (!mounted) return;
             final colors = AppColors.of(context);
+            if (declineRes['success'] != true) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  backgroundColor: AppColors.error,
+                  content: Text(
+                    declineRes['message'] ?? 'Could not decline job.',
+                    style: const TextStyle(color: Colors.white),
+                  ),
+                ),
+              );
+              return;
+            }
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
                 backgroundColor: colors.cardBg,
@@ -97,14 +109,13 @@ class _RequestDetailsScreenState extends State<RequestDetailsScreen> {
     // 1. Accept job in JobService
     final res = await JobService.acceptJobRequest(req.id, _technician);
 
-    // 2. Technician availability becomes BUSY
-    await TechnicianService.setAvailabilityStatus('BUSY');
-
-    setState(() => _isAccepting = false);
-
     if (!mounted) return;
 
     if (res['success'] == true) {
+      // 2. Technician availability becomes BUSY only after accept succeeds
+      await TechnicianService.setAvailabilityStatus('BUSY');
+      if (!mounted) return;
+      setState(() => _isAccepting = false);
       final updatedReq = res['job'] as JobRequestModel;
 
       // 1. Show short confirmation state:
@@ -124,7 +135,7 @@ class _RequestDetailsScreenState extends State<RequestDetailsScreen> {
               side: BorderSide(
                 color: isDark
                     ? colors.copperGold.withOpacity(0.8)
-                    : const Color(0xFFC77A3B),
+                    : const Color(0xFFFF6B2C),
                 width: 1.4,
               ),
             ),
@@ -202,6 +213,7 @@ class _RequestDetailsScreenState extends State<RequestDetailsScreen> {
             .pushReplacementNamed('/active_diagnostics', arguments: updatedReq);
       }
     } else {
+      setState(() => _isAccepting = false);
       final colors = AppColors.of(context);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(

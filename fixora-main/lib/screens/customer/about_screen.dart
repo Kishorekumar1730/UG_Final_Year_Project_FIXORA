@@ -1,251 +1,212 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
+import '../../theme/fixora_colors.dart';
+import '../../theme/fixora_spacing.dart';
+import '../../theme/fixora_typography.dart';
 import '../../widgets/fixora_brand_logo.dart';
+import '../../widgets/fixora_card.dart';
+import '../../widgets/fixora_common.dart';
+import '../../widgets/fixora_status_badge.dart';
 
 class AboutScreen extends StatelessWidget {
   const AboutScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFF0F0F0F),
-      appBar: AppBar(
-        backgroundColor: const Color(0xFF141414),
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white70),
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-        title: Text(
-          'ABOUT FIXORA',
-          style: GoogleFonts.outfit(
-            fontSize: 14,
-            fontWeight: FontWeight.w700,
-            letterSpacing: 2,
-            color: Colors.white,
-          ),
-        ),
-        centerTitle: true,
-      ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(24.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            const SizedBox(height: 20),
-            // Official FIXORA Brand Emblem
-            const FixoraBrandLogo(
-              size: 112,
-              showGlow: true,
-            ),
-            const SizedBox(height: 24),
-            Text(
-              'Fixora',
-              style: GoogleFonts.outfit(
-                fontSize: 32,
-                fontWeight: FontWeight.w800,
-                color: Colors.white,
-                letterSpacing: 1.5,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              'Version 1.0.0',
-              style: GoogleFonts.outfit(
-                fontSize: 14,
-                fontWeight: FontWeight.w400,
-                color: Colors.white54,
-              ),
-            ),
-            const SizedBox(height: 40),
-            
-            // Academic Project Information
-            Container(
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                color: const Color(0xFF151515),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: const Color(0xFFFF5A00).withValues(alpha: 0.25)),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      const Icon(Icons.school_rounded, color: Color(0xFFFF5A00), size: 20),
-                      const SizedBox(width: 8),
-                      Text(
-                        'ACADEMIC FINAL YEAR PROJECT',
-                        style: GoogleFonts.outfit(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 1.2,
-                          color: const Color(0xFFFF5A00),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    'Mahendra Institute of Technology (Autonomous)',
-                    style: GoogleFonts.outfit(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
-                      color: Colors.white,
-                    ),
-                  ),
-                  Text(
-                    'Department of Computer Science and Engineering',
-                    style: GoogleFonts.outfit(
-                      fontSize: 13,
-                      color: Colors.white70,
-                    ),
-                  ),
-                  const Divider(color: Colors.white12, height: 24),
-                  Text(
-                    'Project Title:',
-                    style: GoogleFonts.outfit(
-                      fontSize: 11,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.white38,
-                      letterSpacing: 1,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    'An AI-Powered Intelligent On-Demand Vehicle Mechanic and Home Services Platform',
-                    style: GoogleFonts.outfit(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w500,
-                      color: const Color(0xFF00E5FF),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    'Project Team Members:',
-                    style: GoogleFonts.outfit(
-                      fontSize: 11,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.white38,
-                      letterSpacing: 1,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    '• Imran S S\n• Kabilan S T\n• Kathiravan E\n• Kishorekumar V',
-                    style: GoogleFonts.outfit(
-                      fontSize: 13,
-                      color: Colors.white70,
-                      height: 1.5,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  Text(
-                    'Project Guide: Dr. J. Stanly Jayaprakash',
-                    style: GoogleFonts.outfit(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: const Color(0xFFFFD700),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 24),
+    final horizontalPad = FixoraSpacing.horizontalPadding(context);
 
-            // Description
-            Container(
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                color: const Color(0xFF151515),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: Colors.white10),
+    return Scaffold(
+      backgroundColor: FixoraColors.primaryBackground,
+      appBar: const FixoraAppBar(title: 'About FIXORA'),
+      body: SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          padding: EdgeInsets.fromLTRB(
+            horizontalPad,
+            FixoraSpacing.md,
+            horizontalPad,
+            FixoraSpacing.xl,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const SizedBox(height: FixoraSpacing.sm),
+              const Center(
+                child: FixoraBrandLogo(
+                  size: 100,
+                  showGlow: true,
+                  showWordmark: true,
+                  showTagline: true,
+                ),
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Your Premium Service Partner',
-                    style: GoogleFonts.outfit(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
-                      color: const Color(0xFF00E5FF),
+              const SizedBox(height: FixoraSpacing.xs),
+              Center(
+                child: Text(
+                  'Version 1.0.0',
+                  style: FixoraTypography.caption,
+                ),
+              ),
+              const SizedBox(height: FixoraSpacing.xl),
+
+              // Academic Information Card
+              FixoraCard(
+                gradient: FixoraColors.promoCardGradient,
+                borderColor: FixoraColors.primaryAccent.withValues(alpha: 0.35),
+                padding: const EdgeInsets.all(FixoraSpacing.lg),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const Icon(
+                          Icons.school_rounded,
+                          color: FixoraColors.primaryAccent,
+                          size: 18,
+                        ),
+                        const SizedBox(width: FixoraSpacing.xs),
+                        Expanded(
+                          child: Text(
+                            'ACADEMIC FINAL YEAR PROJECT',
+                            style: FixoraTypography.eyebrow,
+                          ),
+                        ),
+                      ],
                     ),
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    'Fixora is an AI-powered intelligent on-demand platform for vehicle mechanics and home services. '
-                    'Whether you need a roadside vehicle breakdown assist, a deep clean, or an emergency appliance repair, '
-                    'we match and dispatch top-rated verified service providers in your vicinity in real time.\n\n'
-                    'Built with high-precision geographical spatial matching, machine learning dispatch ranking, and end-to-end telemetry.',
-                    style: GoogleFonts.outfit(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w300,
-                      color: Colors.white70,
-                      height: 1.6,
+                    const SizedBox(height: FixoraSpacing.sm),
+                    Text(
+                      'Mahendra Institute of Technology (Autonomous)',
+                      style: FixoraTypography.titleMedium,
                     ),
-                  ),
-                ],
+                    const SizedBox(height: 2),
+                    Text(
+                      'Department of Computer Science and Engineering',
+                      style: FixoraTypography.bodySmall,
+                    ),
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: FixoraSpacing.md),
+                      child: Divider(),
+                    ),
+                    Text(
+                      'PROJECT TITLE',
+                      style: FixoraTypography.caption.copyWith(
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 1.0,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'An AI-Powered Intelligent On-Demand Vehicle Mechanic and Home Services Platform',
+                      style: FixoraTypography.bodyMedium.copyWith(
+                        color: FixoraColors.textPrimary,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                    const SizedBox(height: FixoraSpacing.md),
+                    Text(
+                      'PROJECT TEAM MEMBERS',
+                      style: FixoraTypography.caption.copyWith(
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 1.0,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '• Imran S S\n• Kabilan S T\n• Kathiravan E\n• Kishorekumar V',
+                      style: FixoraTypography.bodySmall.copyWith(height: 1.55),
+                    ),
+                    const SizedBox(height: FixoraSpacing.sm),
+                    FixoraStatusBadge(
+                      label: 'Project Guide: Dr. J. Stanly Jayaprakash',
+                      tone: FixoraBadgeTone.accent,
+                      icon: Icons.person_pin_rounded,
+                    ),
+                  ],
+                ),
               ),
-            ),
-            const SizedBox(height: 24),
-            
-            // Social Links / Contact
-            _buildLinkItem(Icons.public_rounded, 'Platform', 'FIXORA Academic System'),
-            _buildLinkItem(Icons.verified_user_rounded, 'Review 4 Demonstration', 'Phase-I Modules 1–4 Validated'),
-            
-            const SizedBox(height: 40),
-            Text(
-              '© 2026 FIXORA • Mahendra Institute of Technology',
-              style: GoogleFonts.outfit(
-                fontSize: 12,
-                color: Colors.white30,
+              const SizedBox(height: FixoraSpacing.md),
+
+              // Platform Overview
+              FixoraCard(
+                padding: const EdgeInsets.all(FixoraSpacing.lg),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Your Intelligent Service Partner',
+                      style: FixoraTypography.titleMedium.copyWith(
+                        color: FixoraColors.primaryAccent,
+                      ),
+                    ),
+                    const SizedBox(height: FixoraSpacing.sm),
+                    Text(
+                      'Fixora is an AI-powered intelligent on-demand platform for vehicle mechanics and home services. '
+                      'Whether you need a roadside vehicle breakdown assist, a deep clean, or an emergency appliance repair, '
+                      'we match and dispatch top-rated verified service providers in your vicinity in real time.\n\n'
+                      'Built with high-precision geographical spatial matching, machine learning dispatch ranking, and end-to-end telemetry.',
+                      style: FixoraTypography.bodySmall.copyWith(height: 1.55),
+                    ),
+                  ],
+                ),
               ),
-            ),
-          ],
+              const SizedBox(height: FixoraSpacing.md),
+
+              _buildInfoTile(
+                Icons.public_rounded,
+                'Platform',
+                'FIXORA Academic System',
+              ),
+              _buildInfoTile(
+                Icons.verified_user_rounded,
+                'Phase-I Validation',
+                'Modules 1–4 Integrated & Operational',
+              ),
+              const SizedBox(height: FixoraSpacing.lg),
+              Text(
+                '© 2026 FIXORA • Mahendra Institute of Technology',
+                textAlign: TextAlign.center,
+                style: FixoraTypography.caption,
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
 
-  Widget _buildLinkItem(IconData icon, String title, String subtitle) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-      decoration: BoxDecoration(
-        color: const Color(0xFF151515),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.white10),
-      ),
-      child: Row(
-        children: [
-          Icon(icon, color: const Color(0xFFFF5A00), size: 24),
-          const SizedBox(width: 16),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: GoogleFonts.outfit(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w500,
-                    color: Colors.white,
-                  ),
-                ),
-                Text(
-                  subtitle,
-                  style: GoogleFonts.outfit(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w300,
-                    color: Colors.white54,
-                  ),
-                ),
-              ],
+  Widget _buildInfoTile(IconData icon, String title, String subtitle) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: FixoraSpacing.sm),
+      child: FixoraCard(
+        padding: const EdgeInsets.symmetric(
+          horizontal: FixoraSpacing.md,
+          vertical: FixoraSpacing.sm,
+        ),
+        borderRadius: FixoraSpacing.radiusMd,
+        child: Row(
+          children: [
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: FixoraColors.accentSoftFill,
+                borderRadius: BorderRadius.circular(FixoraSpacing.radiusSm),
+              ),
+              child: Icon(icon, color: FixoraColors.primaryAccent, size: 20),
             ),
-          ),
-          const Icon(Icons.arrow_forward_ios_rounded, color: Colors.white24, size: 16),
-        ],
+            const SizedBox(width: FixoraSpacing.sm),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: FixoraTypography.titleMedium.copyWith(fontSize: 15),
+                  ),
+                  Text(subtitle, style: FixoraTypography.caption),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

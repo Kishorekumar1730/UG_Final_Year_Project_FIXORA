@@ -67,18 +67,32 @@ class _JobNavigationScreenState extends State<JobNavigationScreen>
     setState(() => _technician = tech);
   }
 
-  void _startNavigation() {
-    setState(() {
-      _isNavigating = true;
-      if (_request.status == 'ACCEPTED') {
-        _request = _request.copyWith(status: 'EN_ROUTE');
-        JobService.updateJobStatus(
-          requestId: _request.id,
-          newStatus: 'EN_ROUTE',
-          technician: _technician,
+  Future<void> _startNavigation() async {
+    if (_request.status == 'ACCEPTED') {
+      final res = await JobService.updateJobStatus(
+        requestId: _request.id,
+        newStatus: 'EN_ROUTE',
+        technician: _technician,
+      );
+      if (!mounted) return;
+      if (res['success'] != true) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            backgroundColor: AppColors.error,
+            content: Text(res['message'] ?? 'Failed to transition job status.'),
+          ),
         );
+        return;
       }
-    });
+      setState(() {
+        _isNavigating = true;
+        _request = (res['job'] as JobRequestModel?) ?? _request.copyWith(status: 'EN_ROUTE');
+      });
+    } else {
+      setState(() {
+        _isNavigating = true;
+      });
+    }
 
     final colors = AppColors.of(context);
     ScaffoldMessenger.of(context).showSnackBar(
@@ -126,21 +140,31 @@ class _JobNavigationScreenState extends State<JobNavigationScreen>
 
   Future<void> _markAsArrived() async {
     _locationTimer?.cancel();
-    setState(() {
-      _request = _request.copyWith(status: 'ARRIVED');
-      _progressFraction = 1.0;
-      _remainingDistanceKm = 0.0;
-      _remainingMinutes = 0;
-      _isNearCustomer = true;
-    });
-
-    await JobService.updateJobStatus(
+    final res = await JobService.updateJobStatus(
       requestId: _request.id,
       newStatus: 'ARRIVED',
       technician: _technician,
     );
 
     if (!mounted) return;
+    if (res['success'] != true) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: AppColors.error,
+          content: Text(res['message'] ?? 'Could not mark arrived.'),
+        ),
+      );
+      return;
+    }
+
+    setState(() {
+      _request = (res['job'] as JobRequestModel?) ?? _request.copyWith(status: 'ARRIVED');
+      _progressFraction = 1.0;
+      _remainingDistanceKm = 0.0;
+      _remainingMinutes = 0;
+      _isNearCustomer = true;
+    });
+
     final colors = AppColors.of(context);
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -160,17 +184,27 @@ class _JobNavigationScreenState extends State<JobNavigationScreen>
   }
 
   Future<void> _startService() async {
-    setState(() {
-      _request = _request.copyWith(status: 'SERVICE_STARTED');
-    });
-
-    await JobService.updateJobStatus(
+    final res = await JobService.updateJobStatus(
       requestId: _request.id,
       newStatus: 'SERVICE_STARTED',
       technician: _technician,
     );
 
     if (!mounted) return;
+    if (res['success'] != true) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: AppColors.error,
+          content: Text(res['message'] ?? 'Could not start service.'),
+        ),
+      );
+      return;
+    }
+
+    setState(() {
+      _request = (res['job'] as JobRequestModel?) ?? _request.copyWith(status: 'SERVICE_STARTED');
+    });
+
     final colors = AppColors.of(context);
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -190,16 +224,27 @@ class _JobNavigationScreenState extends State<JobNavigationScreen>
   }
 
   Future<void> _completeJob() async {
-    setState(() {
-      _request = _request.copyWith(status: 'COMPLETED');
-    });
-
     // 1. Complete job in service
-    await JobService.updateJobStatus(
+    final res = await JobService.updateJobStatus(
       requestId: _request.id,
       newStatus: 'COMPLETED',
       technician: _technician,
     );
+
+    if (!mounted) return;
+    if (res['success'] != true) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: AppColors.error,
+          content: Text(res['message'] ?? 'Could not complete job.'),
+        ),
+      );
+      return;
+    }
+
+    setState(() {
+      _request = (res['job'] as JobRequestModel?) ?? _request.copyWith(status: 'COMPLETED');
+    });
 
     // 2. Technician becomes AVAILABLE again
     await TechnicianService.setAvailabilityStatus('AVAILABLE');

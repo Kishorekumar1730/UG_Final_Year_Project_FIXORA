@@ -123,7 +123,7 @@ class RouteTelemetryCard extends StatelessWidget {
                       padding: const EdgeInsets.symmetric(
                           horizontal: 8, vertical: 4),
                       decoration: BoxDecoration(
-                        color: (isDark ? const Color(0xFF061719) : Colors.white)
+                        color: (isDark ? const Color(0xFF0B1016) : Colors.white)
                             .withOpacity(0.92),
                         borderRadius: BorderRadius.circular(8),
                         border: Border.all(
@@ -169,7 +169,7 @@ class RouteTelemetryCard extends StatelessWidget {
                     child: Container(
                       padding: const EdgeInsets.all(5),
                       decoration: BoxDecoration(
-                        color: (isDark ? const Color(0xFF061719) : Colors.white)
+                        color: (isDark ? const Color(0xFF0B1016) : Colors.white)
                             .withOpacity(0.9),
                         borderRadius: BorderRadius.circular(6),
                         border: Border.all(

@@ -500,11 +500,50 @@ class JobService {
   static List<JobRequestModel>? get requestsSync => _inMemoryRequests;
   static List<CompletedJobModel>? get completedSync => _inMemoryCompleted;
 
-  /// Get all job requests, returning local cache instantly and syncing with FIXORA backend in background
+  /// Clears in-memory and shared caches on logout so accounts never bleed state
+  static Future<void> clearCaches() async {
+    _inMemoryRequests = null;
+    _inMemoryCompleted = null;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_jobRequestsKey);
+    await prefs.remove(_completedJobsKey);
+  }
+
+  /// Get all job requests, authoritative from FIXORA backend when JWT token is present
   static Future<List<JobRequestModel>> getAllJobRequests(
       {bool forceRefresh = false}) async {
+    final token = await FixoraApiClient.getToken();
+    if (token != null && token.isNotEmpty) {
+      if (_inMemoryRequests != null && !forceRefresh) {
+        _syncRemoteRequestsInBackground();
+        return _inMemoryRequests!;
+      }
+
+      final reqRes = await FixoraApiClient.fetchAvailableRequestsDetailed();
+      final actRes = await FixoraApiClient.fetchActiveBookingsDetailed();
+
+      if (reqRes['success'] == true || actRes['success'] == true) {
+        final merged = <String, JobRequestModel>{};
+        for (final m in (actRes['items'] as List<Map<String, dynamic>>)) {
+          final parsed = JobRequestModel.fromJson(m);
+          merged[parsed.id] = parsed;
+        }
+        for (final m in (reqRes['items'] as List<Map<String, dynamic>>)) {
+          final parsed = JobRequestModel.fromJson(m);
+          merged.putIfAbsent(parsed.id, () => parsed);
+        }
+        final authoritativeList = merged.values.toList();
+        _inMemoryRequests = authoritativeList;
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString(
+          _jobRequestsKey,
+          jsonEncode(authoritativeList.map((r) => r.toJson()).toList()),
+        );
+        return authoritativeList;
+      }
+    }
+
     if (_inMemoryRequests != null && !forceRefresh) {
-      _syncRemoteRequestsInBackground();
       return _inMemoryRequests!;
     }
 
@@ -527,114 +566,35 @@ class JobService {
         _jobRequestsKey,
         jsonEncode(cached.map((r) => r.toJson()).toList()),
       );
-    } else {
-      // Ensure newly added initial requests (such as Salem seed jobs) are merged into cache
-      final existingIds = cached.map((r) => r.id).toSet();
-      bool hasNew = false;
-      for (final seed in initialRequests) {
-        if (!existingIds.contains(seed.id)) {
-          cached.add(seed);
-          hasNew = true;
-        }
-      }
-
-      // Upgrade existing cached requests with genuine problem images if missing or outdated
-      final initialMap = {for (final r in initialRequests) r.id: r};
-      for (int i = 0; i < cached.length; i++) {
-        final current = cached[i];
-        final seed = initialMap[current.id];
-        if (seed != null) {
-          bool needsUpdate = false;
-          List<String> updatedImages = current.images;
-          String updatedProduct = current.productName;
-
-          if (current.images.isEmpty ||
-              current.images.any((img) =>
-                  img.contains('app_logo') || !img.contains('problems/'))) {
-            if (seed.images.isNotEmpty) {
-              updatedImages = seed.images;
-              needsUpdate = true;
-            }
-          }
-
-          if (current.productName.isEmpty ||
-              current.productName == current.title) {
-            updatedProduct = seed.productName;
-            needsUpdate = true;
-          }
-
-          if (needsUpdate) {
-            cached[i] = current.copyWith(
-              images: updatedImages,
-              productName: updatedProduct,
-            );
-            hasNew = true;
-          }
-        }
-      }
-
-      if (hasNew) {
-        await prefs.setString(
-          _jobRequestsKey,
-          jsonEncode(cached.map((r) => r.toJson()).toList()),
-        );
-      }
     }
 
     _inMemoryRequests = cached;
-
-    if (forceRefresh) {
-      try {
-        final backendList = await FixoraApiClient.fetchAvailableRequests()
-            .timeout(const Duration(seconds: 6));
-        if (backendList.isNotEmpty) {
-          final List<JobRequestModel> parsed =
-              backendList.map((m) => JobRequestModel.fromJson(m)).toList();
-          for (final p in parsed) {
-            final idx = cached.indexWhere((r) => r.id == p.id);
-            if (idx != -1) {
-              cached[idx] = p;
-            } else {
-              cached.insert(0, p);
-            }
-          }
-          _inMemoryRequests = cached;
-          await prefs.setString(
-            _jobRequestsKey,
-            jsonEncode(cached.map((r) => r.toJson()).toList()),
-          );
-          return cached;
-        }
-      } catch (e) {
-        debugPrint('[JobService] Backend requests refresh note: $e');
-      }
-    } else {
-      _syncRemoteRequestsInBackground();
-    }
-
     return cached;
   }
 
   static void _syncRemoteRequestsInBackground() {
-    // Sync live bookings from FIXORA Independent FastAPI Backend
-    FixoraApiClient.fetchAvailableRequests().then((backendList) async {
-      if (backendList.isNotEmpty) {
-        final List<JobRequestModel> parsed =
-            backendList.map((m) => JobRequestModel.fromJson(m)).toList();
-        final all = await getAllJobRequests();
-        for (final p in parsed) {
-          final idx = all.indexWhere((r) => r.id == p.id);
-          if (idx != -1) {
-            all[idx] = p;
-          } else {
-            all.insert(0, p);
-          }
+    Future.wait([
+      FixoraApiClient.fetchAvailableRequestsDetailed(),
+      FixoraApiClient.fetchActiveBookingsDetailed(),
+    ]).then((results) async {
+      final reqRes = results[0];
+      final actRes = results[1];
+      if (reqRes['success'] == true || actRes['success'] == true) {
+        final merged = <String, JobRequestModel>{};
+        for (final m in (actRes['items'] as List<Map<String, dynamic>>)) {
+          final parsed = JobRequestModel.fromJson(m);
+          merged[parsed.id] = parsed;
         }
-        _inMemoryRequests = all;
+        for (final m in (reqRes['items'] as List<Map<String, dynamic>>)) {
+          final parsed = JobRequestModel.fromJson(m);
+          merged.putIfAbsent(parsed.id, () => parsed);
+        }
+        final authoritativeList = merged.values.toList();
+        _inMemoryRequests = authoritativeList;
         final prefs = await SharedPreferences.getInstance();
         await prefs.setString(
           _jobRequestsKey,
-          jsonEncode(all.map((r) => r.toJson()).toList()),
+          jsonEncode(authoritativeList.map((r) => r.toJson()).toList()),
         );
       }
     }).catchError((e) {
@@ -650,6 +610,7 @@ class JobService {
     yield await getNearbyRequestsForTechnician(
       tech,
       filterBySpecialization: filterBySpecialization,
+      forceRefresh: true,
     );
     await for (final _ in Stream<void>.periodic(const Duration(seconds: 15))) {
       final all = await getAllJobRequests(forceRefresh: true);
@@ -663,11 +624,6 @@ class JobService {
 
   /// Recalculates distance and ETA for each request relative to the technician's real coords
   /// Filters based on technician service radius and status == 'AVAILABLE'
-  /// Intelligently sorts by:
-  /// 1. Urgency (Emergency / High first)
-  /// 2. Closest distance
-  /// 3. Matching specialization
-  /// 4. Earlier requested time
   static Future<List<JobRequestModel>> getNearbyRequestsForTechnician(
     TechnicianModel tech, {
     bool filterBySpecialization = false,
@@ -677,8 +633,10 @@ class JobService {
       return [];
     }
 
-    // Ensure daily fresh requests arrive for this technician
-    await ensureDailyRequestsForTechnician(tech, forceNew: forceRefresh);
+    final token = await FixoraApiClient.getToken();
+    if (token == null || token.isEmpty) {
+      await ensureDailyRequestsForTechnician(tech, forceNew: forceRefresh);
+    }
 
     final all = await getAllJobRequests(forceRefresh: forceRefresh);
     return processNearbyRequests(tech, all,
@@ -1357,35 +1315,63 @@ class JobService {
     required String newStatus,
     TechnicianModel? technician,
   }) async {
-    // 1. Primary: Update on FIXORA Independent FastAPI Backend
-    if (newStatus == 'COMPLETED') {
-      FixoraApiClient.completeJob(requestId);
-    } else if (newStatus == 'DECLINED') {
-      FixoraApiClient.declineJob(requestId);
-    } else {
-      FixoraApiClient.updateJobStatus(
-        requestId,
-        newStatus,
-        latitude: technician?.latitude,
-        longitude: technician?.longitude,
-      );
+    // 1. Primary: Synchronize strictly with FIXORA Backend when authenticated
+    final token = await FixoraApiClient.getToken();
+    JobRequestModel? backendJob;
+
+    if (token != null && token.isNotEmpty) {
+      late final Map<String, dynamic> backendRes;
+      if (newStatus == 'COMPLETED') {
+        backendRes = await FixoraApiClient.completeJob(requestId);
+      } else if (newStatus == 'DECLINED') {
+        backendRes = await FixoraApiClient.declineJob(requestId);
+      } else {
+        backendRes = await FixoraApiClient.updateJobStatus(
+          requestId,
+          newStatus,
+          latitude: technician?.latitude,
+          longitude: technician?.longitude,
+        );
+      }
+
+      if (backendRes['success'] != true) {
+        return {
+          'success': false,
+          'message': backendRes['message'] ?? 'Backend rejected status update.',
+        };
+      }
+      if (backendRes['data'] is Map<String, dynamic>) {
+        backendJob = JobRequestModel.fromJson(
+          Map<String, dynamic>.from(backendRes['data'] as Map<String, dynamic>),
+        );
+      }
     }
 
     // 2. Update local storage cache
     final all = await getAllJobRequests();
     final index = all.indexWhere((r) => r.id == requestId);
-    if (index == -1) {
+    if (index == -1 && backendJob == null) {
       return {'success': false, 'message': 'Job request not found.'};
     }
 
-    final current = all[index];
-    final updated = current.copyWith(
-      status: newStatus,
-      acceptedBy: technician?.id ?? current.acceptedBy ?? 'TECH-1001',
-      technicianLatitude: technician?.latitude,
-      technicianLongitude: technician?.longitude,
-    );
-    all[index] = updated;
+    final JobRequestModel updated;
+    if (backendJob != null) {
+      updated = backendJob;
+    } else {
+      final current = all[index];
+      updated = current.copyWith(
+        status: newStatus,
+        acceptedBy: technician?.id ?? current.acceptedBy ?? 'TECH-1001',
+        technicianLatitude: technician?.latitude,
+        technicianLongitude: technician?.longitude,
+      );
+    }
+
+    if (index != -1) {
+      all[index] = updated;
+    } else {
+      all.insert(0, updated);
+    }
     _inMemoryRequests = all;
 
     final prefs = await SharedPreferences.getInstance();
@@ -1394,21 +1380,25 @@ class JobService {
       jsonEncode(all.map((r) => r.toJson()).toList()),
     );
 
-    // If completed, add to completed jobs history
+    // If completed, refresh/add to completed jobs history
     if (newStatus == 'COMPLETED') {
-      final completedJob = CompletedJobModel(
-        id: 'JOB-${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}',
-        title: updated.title,
-        category: updated.category,
-        customerName: updated.customerName,
-        location: updated.location,
-        address: updated.address,
-        amountEarned: updated.estimateMax > 0 ? updated.estimateMax : 750,
-        rating: 5.0,
-        isToday: true,
-        completedAt: DateTime.now().toIso8601String(),
-      );
-      await addCompletedJob(completedJob);
+      if (token != null && token.isNotEmpty) {
+        await getCompletedJobs(forceRefresh: true);
+      } else {
+        final completedJob = CompletedJobModel(
+          id: updated.id,
+          title: updated.title,
+          category: updated.category,
+          customerName: updated.customerName,
+          location: updated.location,
+          address: updated.address,
+          amountEarned: updated.estimateMax > 0 ? updated.estimateMax : 750,
+          rating: 5.0,
+          isToday: true,
+          completedAt: DateTime.now().toIso8601String(),
+        );
+        await addCompletedJob(completedJob);
+      }
     }
 
     return {'success': true, 'job': updated};
@@ -1421,6 +1411,26 @@ class JobService {
 
   static Future<List<CompletedJobModel>> getCompletedJobs(
       {bool forceRefresh = false}) async {
+    final token = await FixoraApiClient.getToken();
+    if (token != null && token.isNotEmpty) {
+      if (_inMemoryCompleted != null && !forceRefresh) {
+        return _inMemoryCompleted!;
+      }
+      final histRes = await FixoraApiClient.fetchBookingHistoryDetailed();
+      if (histRes['success'] == true) {
+        final remoteCompleted = (histRes['items'] as List<Map<String, dynamic>>)
+            .map((m) => CompletedJobModel.fromJson(m))
+            .toList();
+        _inMemoryCompleted = remoteCompleted;
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString(
+          _completedJobsKey,
+          jsonEncode(remoteCompleted.map((c) => c.toJson()).toList()),
+        );
+        return remoteCompleted;
+      }
+    }
+
     if (_inMemoryCompleted != null && !forceRefresh) {
       return _inMemoryCompleted!;
     }
@@ -1446,7 +1456,6 @@ class JobService {
     }
 
     _inMemoryCompleted = cached;
-
     return cached;
   }
 
@@ -1481,20 +1490,34 @@ class JobService {
       return {'success': false, 'message': 'No technician session active.'};
     }
 
-    // 1. Primary: Run atomic accept on FIXORA Independent FastAPI Backend
-    final backendRes = await FixoraApiClient.acceptJob(requestId);
-    if (backendRes['success'] == false &&
-        backendRes['message'] != null &&
-        backendRes['message'].toString().contains('already been accepted')) {
-      await getAllJobRequests(forceRefresh: true);
-      return backendRes;
+    // 1. Primary: Run atomic accept on FIXORA Independent FastAPI Backend when authenticated
+    final token = await FixoraApiClient.getToken();
+    Map<String, dynamic> backendRes = {'success': true};
+    if (token != null && token.isNotEmpty) {
+      backendRes = await FixoraApiClient.acceptJob(requestId);
+      if (backendRes['success'] != true) {
+        await getAllJobRequests(forceRefresh: true);
+        return {
+          'success': false,
+          'message': backendRes['message'] ?? 'Could not accept service request.',
+        };
+      }
     }
 
-    // 2. Update local storage and cache to keep immediate UI responsive
+    // 2. Update local storage and cache from authoritative backend response when present
     final all = await getAllJobRequests();
     final index = all.indexWhere((r) => r.id == requestId);
     JobRequestModel? updatedJob;
-    if (index != -1) {
+    if (backendRes['data'] is Map<String, dynamic>) {
+      updatedJob = JobRequestModel.fromJson(
+        Map<String, dynamic>.from(backendRes['data'] as Map<String, dynamic>),
+      );
+      if (index != -1) {
+        all[index] = updatedJob;
+      } else {
+        all.insert(0, updatedJob);
+      }
+    } else if (index != -1) {
       updatedJob = all[index].copyWith(
         status: 'ACCEPTED',
         acceptedBy: technician.id,
@@ -1502,19 +1525,14 @@ class JobService {
         technicianLongitude: technician.longitude,
       );
       all[index] = updatedJob;
-      _inMemoryRequests = all;
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(
-        _jobRequestsKey,
-        jsonEncode(all.map((r) => r.toJson()).toList()),
-      );
-    } else if (backendRes['data'] != null) {
-      try {
-        updatedJob = JobRequestModel.fromJson(backendRes['data']);
-        all.insert(0, updatedJob);
-        _inMemoryRequests = all;
-      } catch (_) {}
     }
+
+    _inMemoryRequests = all;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+      _jobRequestsKey,
+      jsonEncode(all.map((r) => r.toJson()).toList()),
+    );
 
     return {
       'success': true,
@@ -1562,7 +1580,9 @@ class JobService {
           'todayJobs': metrics['today_jobs_count'] ?? 0,
           'pendingJobs': metrics['pending_available_count'] ?? 0,
           'completedJobs': metrics['completed_jobs_count'] ?? 0,
-          'todayEarnings': (metrics['today_earnings'] as num?)?.toInt() ?? 0,
+          'todayEarnings':
+              (num.tryParse(metrics['today_earnings']?.toString() ?? '') ?? 0)
+                  .toInt(),
         };
       }
     } catch (e) {

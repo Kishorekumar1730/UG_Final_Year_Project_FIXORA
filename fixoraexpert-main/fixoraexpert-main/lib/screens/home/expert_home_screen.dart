@@ -1,9 +1,16 @@
 import 'dart:async';
-import 'dart:math' as math;
-import 'dart:ui';
 import 'package:flutter/material.dart';
+import 'package:geolocator/geolocator.dart';
 import '../../core/constants/colors.dart';
+import '../../theme/fixora_colors.dart';
+import '../../theme/fixora_spacing.dart';
+import '../../theme/fixora_typography.dart';
 import '../../widgets/fixora_logo.dart';
+import '../../widgets/fixora_card.dart';
+import '../../widgets/fixora_status_badge.dart';
+import '../../widgets/fixora_stat_card.dart';
+import '../../widgets/fixora_state_views.dart';
+import '../../widgets/fixora_section_header.dart';
 import '../../widgets/bottom_nav_bar.dart';
 import '../../widgets/technician_avatar.dart';
 import '../../models/technician_model.dart';
@@ -12,6 +19,8 @@ import '../../services/technician_service.dart';
 import '../../services/job_service.dart';
 import '../../services/auth_service.dart';
 import '../../services/app_localization.dart';
+import '../../services/location_service.dart';
+import '../../services/fixora_api_client.dart';
 import '../../widgets/mini_radar_map.dart';
 import '../earnings/earnings_screen.dart';
 import '../main_shell/main_shell_screen.dart';
@@ -28,7 +37,7 @@ class ExpertHomeScreen extends StatefulWidget {
 }
 
 class _ExpertHomeScreenState extends State<ExpertHomeScreen>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   TechnicianModel? _technician;
   List<JobRequestModel> _nearbyRequests = [];
   Map<String, dynamic> _stats = {
@@ -39,32 +48,37 @@ class _ExpertHomeScreenState extends State<ExpertHomeScreen>
   };
   bool _isLoading = false;
   StreamSubscription<List<JobRequestModel>>? _streamSubscription;
+  StreamSubscription<Position>? _positionSubscription;
+  LocationSnapshot _locationSnapshot = const LocationSnapshot(
+    state: LocationAccessState.loading,
+  );
+  double? _lastSyncedLat;
+  double? _lastSyncedLon;
 
   // Filter option: Specialization only or All nearby
   bool _filterBySpecialization = false;
   int _selectedRadiusKm = 5; // Default: 5 km first, then 10 km
 
   List<JobRequestModel> get _radiusFilteredRequests {
-    final tech = _technician;
-    final tLat = tech?.latitude ?? 13.0827;
-    final tLon = tech?.longitude ?? 80.2107;
+    final tLat = _locationSnapshot.hasCoordinates
+        ? _locationSnapshot.latitude!
+        : (_technician?.latitude ?? 13.0827);
+    final tLon = _locationSnapshot.hasCoordinates
+        ? _locationSnapshot.longitude!
+        : (_technician?.longitude ?? 80.2107);
     return _nearbyRequests.where((r) {
-      double d = r.distanceKm;
-      if (d <= 0) {
-        const p = 0.017453292519943295;
-        final a = 0.5 -
-            math.cos((r.customerLatitude - tLat) * p) / 2 +
-            math.cos(tLat * p) *
-                math.cos(r.customerLatitude * p) *
-                (1 - math.cos((r.customerLongitude - tLon) * p)) /
-                2;
-        d = (12742 * math.asin(math.sqrt(a))).toDouble();
-      }
+      if (r.customerLatitude == 0 && r.customerLongitude == 0) return false;
+      final d = LocationService.calculateStraightLineKm(
+        tLat,
+        tLon,
+        r.customerLatitude,
+        r.customerLongitude,
+      );
       return d <= _selectedRadiusKm.toDouble() + 0.2;
     }).toList();
   }
 
-  // Permission simulation state
+  // Real location permission state
   bool _hasLocationPermission = true;
   bool _isGpsEnabled = true;
 
@@ -74,6 +88,7 @@ class _ExpertHomeScreenState extends State<ExpertHomeScreen>
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _technician = TechnicianService.currentSessionSync;
     _isLoading = _technician == null;
 
@@ -83,11 +98,94 @@ class _ExpertHomeScreenState extends State<ExpertHomeScreen>
     )..repeat(reverse: true);
 
     _loadFast();
+    _initLocation();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive) {
+      _positionSubscription?.pause();
+    } else if (state == AppLifecycleState.resumed) {
+      _positionSubscription?.resume();
+    }
+  }
+
+  Future<void> _initLocation() async {
+    if (mounted) {
+      setState(() {
+        _locationSnapshot = const LocationSnapshot(
+          state: LocationAccessState.loading,
+        );
+      });
+    }
+    final snap = await LocationService.resolveCurrentLocation();
+    if (!mounted) return;
+    setState(() {
+      _locationSnapshot = snap;
+      _isGpsEnabled = snap.state != LocationAccessState.serviceDisabled;
+      _hasLocationPermission =
+          snap.state != LocationAccessState.permissionDenied &&
+              snap.state != LocationAccessState.permissionDeniedForever;
+    });
+
+    if (snap.hasCoordinates) {
+      _syncLocationIfMoved(snap.latitude!, snap.longitude!);
+      _startLocationStream();
+    }
+  }
+
+  void _startLocationStream() {
+    _positionSubscription?.cancel();
+    _positionSubscription = LocationService.watchPositionStream().listen(
+      (pos) {
+        if (!mounted) return;
+        setState(() {
+          _locationSnapshot = LocationSnapshot(
+            state: LocationAccessState.ready,
+            latitude: pos.latitude,
+            longitude: pos.longitude,
+            accuracyMeters: pos.accuracy,
+          );
+          _isGpsEnabled = true;
+          _hasLocationPermission = true;
+        });
+        _syncLocationIfMoved(pos.latitude, pos.longitude);
+      },
+      onError: (e) {
+        debugPrint('[ExpertHomeScreen] GPS stream note: $e');
+      },
+    );
+  }
+
+  Future<void> _syncLocationIfMoved(double lat, double lon) async {
+    if (_lastSyncedLat != null && _lastSyncedLon != null) {
+      final movedKm = LocationService.calculateStraightLineKm(
+        _lastSyncedLat!,
+        _lastSyncedLon!,
+        lat,
+        lon,
+      );
+      if (movedKm < 0.1) return; // Only sync when moved >= 100 meters
+    }
+    final token = await FixoraApiClient.getToken();
+    if (token == null || token.isEmpty) return;
+    _lastSyncedLat = lat;
+    _lastSyncedLon = lon;
+    final city = _technician?.serviceAreaLocality ?? 'Chennai';
+    await FixoraApiClient.updateServiceAreaDetailed(
+      locality: city,
+      radiusKm: _selectedRadiusKm,
+      latitude: lat,
+      longitude: lon,
+    );
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _streamSubscription?.cancel();
+    _positionSubscription?.cancel();
     _pulseController.dispose();
     super.dispose();
   }
@@ -276,30 +374,28 @@ class _ExpertHomeScreenState extends State<ExpertHomeScreen>
         backgroundColor: colors.background,
         drawer: _buildDrawer(),
         body: _isLoading
-            ? Center(child: CircularProgressIndicator(color: colors.copperGold))
+            ? SafeArea(
+                child: ListView(
+                  padding: const EdgeInsets.all(FixoraSpacing.lg),
+                  children: const [
+                    FixoraSkeletonCard(height: 84),
+                    SizedBox(height: FixoraSpacing.md),
+                    FixoraSkeletonCard(height: 110),
+                    SizedBox(height: FixoraSpacing.md),
+                    FixoraSkeletonCard(height: 175),
+                    SizedBox(height: FixoraSpacing.md),
+                    FixoraSkeletonCard(height: 130),
+                  ],
+                ),
+              )
             : RefreshIndicator(
                 onRefresh: _loadAll,
-                color: colors.copperGold,
-                backgroundColor: colors.cardBg,
+                color: FixoraColors.primaryAccent,
+                backgroundColor: FixoraColors.cardBackground,
                 child: SafeArea(
                   child: SingleChildScrollView(
                     physics: const AlwaysScrollableScrollPhysics(),
-                    child: Container(
-                      decoration: BoxDecoration(
-                        // Subtle deep gradient to make the screen feel rich and less dull
-                        gradient: LinearGradient(
-                          colors: [
-                            colors.background,
-                            colors.primaryDarkTeal.withOpacity(
-                                colors.isDark ? 0.28 : 0.08),
-                            colors.background,
-                          ],
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          stops: const [0.0, 0.45, 1.0],
-                        ),
-                      ),
-                      child: Column(
+                    child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           // ---------------------------------------------------
@@ -372,7 +468,6 @@ class _ExpertHomeScreenState extends State<ExpertHomeScreen>
                           ],
                         ],
                       ),
-                    ),
                   ),
                 ),
               ),
@@ -385,236 +480,132 @@ class _ExpertHomeScreenState extends State<ExpertHomeScreen>
   // ---------------------------------------------------------------------------
   Widget _buildTopHeader(ThemeColors colors) {
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 12.0),
+      padding: EdgeInsets.symmetric(
+        horizontal: FixoraSpacing.horizontalPadding(context),
+        vertical: FixoraSpacing.sm,
+      ),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          // Hamburger Menu (Apple Frosted Glass Squircle)
           Builder(
             builder: (btnContext) => InkWell(
               onTap: () => Scaffold.of(btnContext).openDrawer(),
-              borderRadius: BorderRadius.circular(14),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(14),
-                child: BackdropFilter(
-                  filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-                  child: Container(
-                    padding: const EdgeInsets.all(9),
-                    decoration: BoxDecoration(
-                      color: colors.isDark
-                          ? const Color(0xFF0F3238).withOpacity(0.55)
-                          : Colors.white.withOpacity(0.75),
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(
-                        color: Colors.white.withOpacity(colors.isDark ? 0.20 : 0.55),
-                        width: 1.1,
-                      ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withOpacity(colors.isDark ? 0.25 : 0.05),
-                          blurRadius: 8,
-                          offset: const Offset(0, 2),
-                        ),
-                      ],
-                    ),
-                    child: Icon(Icons.menu_rounded,
-                        color: colors.copperGold, size: 23),
-                  ),
+              borderRadius: BorderRadius.circular(FixoraSpacing.radiusSm),
+              child: Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                  color: FixoraColors.cardBackground,
+                  borderRadius: BorderRadius.circular(FixoraSpacing.radiusSm),
+                  border: Border.all(color: FixoraColors.border),
+                ),
+                child: const Icon(
+                  Icons.menu_rounded,
+                  color: FixoraColors.textPrimary,
+                  size: 22,
                 ),
               ),
             ),
           ),
-
-          // FIXORA Expert Logo with soft halo
-          Container(
-            padding: const EdgeInsets.all(2),
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              boxShadow: [
-                BoxShadow(
-                  color: colors.copperGold.withOpacity(0.18),
-                  blurRadius: 14,
-                  spreadRadius: 1,
+          const SizedBox(width: FixoraSpacing.sm),
+          const FixoraLogo(size: 34, withBorder: true),
+          const SizedBox(width: FixoraSpacing.xs),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'FIXORA',
+                  style: FixoraTypography.labelLarge.copyWith(
+                    letterSpacing: 1.4,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                Text(
+                  'EXPERT',
+                  style: FixoraTypography.eyebrow.copyWith(
+                    fontSize: 9.5,
+                    letterSpacing: 1.6,
+                  ),
                 ),
               ],
             ),
-            child: const FixoraLogo(size: 38, withBorder: true),
           ),
-
-          // Right Icons: SOS | Map | Notifications (Apple Frosted Glass Buttons)
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              // Emergency SOS Button with Apple Liquid Glass Style
-              GestureDetector(
-                onTap: () => Navigator.of(context)
-                    .pushNamed('/sos')
-                    .then((_) => _loadAll()),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(12),
-                  child: BackdropFilter(
-                    filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+          InkWell(
+            onTap: () => Navigator.of(context)
+                .pushNamed('/sos')
+                .then((_) => _loadAll()),
+            borderRadius: BorderRadius.circular(FixoraSpacing.radiusSm),
+            child: Container(
+              height: 42,
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              decoration: BoxDecoration(
+                color: FixoraColors.errorSoftFill,
+                borderRadius: BorderRadius.circular(FixoraSpacing.radiusSm),
+                border: Border.all(
+                  color: FixoraColors.error.withValues(alpha: 0.5),
+                ),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.shield_rounded,
+                    color: FixoraColors.error,
+                    size: 16,
+                  ),
+                  const SizedBox(width: 4),
+                  Text(
+                    'SOS',
+                    style: FixoraTypography.caption.copyWith(
+                      color: FixoraColors.error,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.6,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(width: FixoraSpacing.xs),
+          InkWell(
+            onTap: () => Navigator.of(context).pushNamed('/notifications'),
+            borderRadius: BorderRadius.circular(FixoraSpacing.radiusSm),
+            child: Container(
+              width: 42,
+              height: 42,
+              decoration: BoxDecoration(
+                color: FixoraColors.cardBackground,
+                borderRadius: BorderRadius.circular(FixoraSpacing.radiusSm),
+                border: Border.all(color: FixoraColors.border),
+              ),
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  const Icon(
+                    Icons.notifications_none_rounded,
+                    color: FixoraColors.textPrimary,
+                    size: 21,
+                  ),
+                  Positioned(
+                    top: 9,
+                    right: 9,
                     child: Container(
-                      padding:
-                          const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                      width: 8,
+                      height: 8,
                       decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          colors: [
-                            const Color(0xFFEF4444).withOpacity(0.28),
-                            const Color(0xFFB91C1C).withOpacity(0.18),
-                          ],
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                        ),
-                        borderRadius: BorderRadius.circular(12),
+                        color: FixoraColors.primaryAccent,
+                        shape: BoxShape.circle,
                         border: Border.all(
-                          color: Colors.white.withOpacity(0.35),
-                          width: 1.2,
+                          color: FixoraColors.cardBackground,
+                          width: 1.5,
                         ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: const Color(0xFFEF4444).withOpacity(0.28),
-                            blurRadius: 8,
-                            offset: const Offset(0, 2),
-                          ),
-                        ],
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: const [
-                          Icon(Icons.shield_rounded,
-                              color: Color(0xFFEF4444), size: 14),
-                          SizedBox(width: 4),
-                          Text(
-                            'SOS',
-                            style: TextStyle(
-                              color: Color(0xFFEF4444),
-                              fontWeight: FontWeight.w900,
-                              fontSize: 11,
-                              letterSpacing: 0.8,
-                            ),
-                          ),
-                        ],
                       ),
                     ),
                   ),
-                ),
+                ],
               ),
-
-              const SizedBox(width: 8),
-
-              // Map Icon Button (Apple Frosted Glass)
-              InkWell(
-                onTap: () => Navigator.of(context)
-                    .pushNamed('/map')
-                    .then((_) => _loadAll()),
-                borderRadius: BorderRadius.circular(14),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(14),
-                  child: BackdropFilter(
-                    filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-                    child: Container(
-                      padding: const EdgeInsets.all(9),
-                      decoration: BoxDecoration(
-                        color: colors.isDark
-                            ? const Color(0xFF0F3238).withOpacity(0.55)
-                            : Colors.white.withOpacity(0.75),
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(
-                          color: Colors.white.withOpacity(colors.isDark ? 0.20 : 0.55),
-                          width: 1.1,
-                        ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black
-                                .withOpacity(colors.isDark ? 0.25 : 0.05),
-                            blurRadius: 8,
-                            offset: const Offset(0, 2),
-                          ),
-                        ],
-                      ),
-                      child: Icon(Icons.map_outlined,
-                          color: colors.copperGold, size: 20),
-                    ),
-                  ),
-                ),
-              ),
-
-              const SizedBox(width: 8),
-
-              // Notification Bell with Pulsing Unread Badge
-              InkWell(
-                onTap: () => Navigator.of(context).pushNamed('/notifications'),
-                borderRadius: BorderRadius.circular(14),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(14),
-                  child: BackdropFilter(
-                    filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-                    child: Container(
-                      padding: const EdgeInsets.all(9),
-                      decoration: BoxDecoration(
-                        color: colors.isDark
-                            ? const Color(0xFF0F3238).withOpacity(0.55)
-                            : Colors.white.withOpacity(0.75),
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(
-                          color: Colors.white.withOpacity(colors.isDark ? 0.20 : 0.55),
-                          width: 1.1,
-                        ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black
-                                .withOpacity(colors.isDark ? 0.25 : 0.05),
-                            blurRadius: 8,
-                            offset: const Offset(0, 2),
-                          ),
-                        ],
-                      ),
-                      child: Stack(
-                        clipBehavior: Clip.none,
-                        children: [
-                          Icon(Icons.notifications_none_rounded,
-                              color: colors.copperGold, size: 20),
-                          Positioned(
-                            top: -3,
-                            right: -3,
-                            child: AnimatedBuilder(
-                              animation: _pulseController,
-                              builder: (context, child) {
-                                return Transform.scale(
-                                  scale: 0.9 + (_pulseController.value * 0.25),
-                                  child: child,
-                                );
-                              },
-                              child: Container(
-                                width: 14,
-                                height: 14,
-                                decoration: BoxDecoration(
-                                  color: colors.copperGold,
-                                  shape: BoxShape.circle,
-                                  border: Border.all(
-                                      color: colors.background, width: 1.5),
-                                ),
-                                child: const Center(
-                                  child: Text(
-                                    '3',
-                                    style: TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 7.5,
-                                      fontWeight: FontWeight.w900,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
+            ),
           ),
         ],
       ),
@@ -633,176 +624,132 @@ class _ExpertHomeScreenState extends State<ExpertHomeScreen>
     final locality = _technician?.serviceAreaLocality ??
         'Sector 48, Metro Industrial Area';
     final isAvailable = _technician?.isAvailable ?? true;
+    final isVerified =
+        (_technician?.verificationStatus ?? 'approved') == 'approved';
 
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20.0),
-      child: Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          // Subtle gradient making card surface slightly brighter than deep background
-          gradient: LinearGradient(
-            colors: [
-              colors.cardBg,
-              colors.secondaryTeal
-                  .withOpacity(colors.isDark ? 0.16 : 0.08),
-            ],
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-          ),
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(
-            color: colors.border.withOpacity(0.9),
-            width: 1.3,
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withOpacity(colors.isDark ? 0.35 : 0.08),
-              blurRadius: 14,
-              offset: const Offset(0, 4),
-            ),
-            BoxShadow(
-              color: colors.copperGold.withOpacity(0.06),
-              blurRadius: 10,
-              offset: const Offset(0, -1),
-            ),
-          ],
-        ),
+      padding: EdgeInsets.symmetric(
+        horizontal: FixoraSpacing.horizontalPadding(context),
+      ),
+      child: FixoraCard(
+        onTap: () => Navigator.of(context).pushNamed('/profile'),
+        padding: const EdgeInsets.all(FixoraSpacing.md),
         child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            // Circular profile image with thin orange ring & green live indicator
-            GestureDetector(
-              onTap: () => Navigator.of(context).pushNamed('/profile'),
-              child: Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(2.5),
+            Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(2),
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: isAvailable
+                          ? FixoraColors.success
+                          : FixoraColors.border,
+                      width: 2.0,
+                    ),
+                  ),
+                  child: const TechnicianAvatar(size: 52),
+                ),
+                Positioned(
+                  bottom: 0,
+                  right: 0,
+                  child: Container(
+                    width: 14,
+                    height: 14,
                     decoration: BoxDecoration(
+                      color: isAvailable
+                          ? FixoraColors.success
+                          : FixoraColors.textMuted,
                       shape: BoxShape.circle,
                       border: Border.all(
-                        color: colors.copperGold,
-                        width: 1.8,
+                        color: FixoraColors.cardBackground,
+                        width: 2.2,
                       ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: colors.copperGold.withOpacity(0.25),
-                          blurRadius: 8,
-                          spreadRadius: 1,
-                        ),
-                      ],
-                    ),
-                    child: const TechnicianAvatar(size: 52),
-                  ),
-
-                  // Small green live online indicator dot
-                  Positioned(
-                    bottom: 0,
-                    right: 0,
-                    child: AnimatedBuilder(
-                      animation: _pulseController,
-                      builder: (context, child) {
-                        return Container(
-                          width: 14,
-                          height: 14,
-                          decoration: BoxDecoration(
-                            color: isAvailable
-                                ? AppColors.success
-                                : const Color(0xFF94A3B8),
-                            shape: BoxShape.circle,
-                            border: Border.all(
-                              color: colors.background,
-                              width: 2.2,
-                            ),
-                            boxShadow: isAvailable
-                                ? [
-                                    BoxShadow(
-                                      color: AppColors.success.withOpacity(
-                                          0.4 + (_pulseController.value * 0.4)),
-                                      blurRadius: 6,
-                                      spreadRadius:
-                                          1.5 * _pulseController.value,
-                                    ),
-                                  ]
-                                : null,
-                          ),
-                        );
-                      },
                     ),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
-
-            const SizedBox(width: 14),
-
-            // Technician details
+            const SizedBox(width: FixoraSpacing.md),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    fullName,
-                    style: TextStyle(
-                      color: colors.textPrimary,
-                      fontSize: 17,
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: -0.2,
-                    ),
-                  ),
-                  const SizedBox(height: 3),
                   Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          fullName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: FixoraTypography.titleLarge,
+                        ),
+                      ),
+                      if (isVerified) ...[
+                        const SizedBox(width: 6),
+                        const Icon(
+                          Icons.verified_rounded,
+                          size: 16,
+                          color: FixoraColors.success,
+                        ),
+                      ],
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       Container(
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 6, vertical: 1.5),
+                          horizontal: 7,
+                          vertical: 2,
+                        ),
                         decoration: BoxDecoration(
-                          color: colors.copperGold.withOpacity(0.18),
-                          borderRadius: BorderRadius.circular(4),
+                          color: FixoraColors.accentSoftFill,
+                          borderRadius: BorderRadius.circular(6),
                           border: Border.all(
-                            color: colors.copperGold.withOpacity(0.5),
+                            color: FixoraColors.borderAccent,
                             width: 0.8,
                           ),
                         ),
                         child: Text(
                           displayId,
-                          style: TextStyle(
-                            color: colors.copperGold,
-                            fontSize: 10,
-                            fontWeight: FontWeight.w900,
-                            letterSpacing: 0.5,
+                          style: FixoraTypography.caption.copyWith(
+                            color: FixoraColors.primaryAccent,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 0.4,
                           ),
                         ),
                       ),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Text(
-                          trade,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: colors.textSecondary,
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
+                      Text(
+                        trade,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: FixoraTypography.bodySmall,
                       ),
                     ],
                   ),
-                  const SizedBox(height: 7),
+                  const SizedBox(height: 6),
                   Row(
                     children: [
-                      Icon(Icons.location_on_rounded,
-                          color: colors.copperGold, size: 14),
+                      const Icon(
+                        Icons.location_on_outlined,
+                        color: FixoraColors.textMuted,
+                        size: 14,
+                      ),
                       const SizedBox(width: 4),
                       Expanded(
                         child: Text(
                           locality,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: colors.textSecondary,
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w500,
+                          style: FixoraTypography.bodySmall.copyWith(
+                            color: FixoraColors.textMuted,
                           ),
                         ),
                       ),
@@ -810,6 +757,11 @@ class _ExpertHomeScreenState extends State<ExpertHomeScreen>
                   ),
                 ],
               ),
+            ),
+            const Icon(
+              Icons.chevron_right_rounded,
+              color: FixoraColors.textMuted,
+              size: 20,
             ),
           ],
         ),
@@ -825,127 +777,69 @@ class _ExpertHomeScreenState extends State<ExpertHomeScreen>
     final currentStatus = _technician?.availabilityStatus ?? 'AVAILABLE';
 
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20.0),
-      child: Container(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            colors: [
-              colors.cardBg,
-              colors.primaryDarkTeal.withOpacity(colors.isDark ? 0.35 : 0.1),
-            ],
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-          ),
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(
-            color: colors.border.withOpacity(0.9),
-            width: 1.2,
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withOpacity(colors.isDark ? 0.3 : 0.06),
-              blurRadius: 10,
-              offset: const Offset(0, 3),
-            ),
-          ],
-        ),
+      padding: EdgeInsets.symmetric(
+        horizontal: FixoraSpacing.horizontalPadding(context),
+      ),
+      child: FixoraCard(
+        padding: const EdgeInsets.all(FixoraSpacing.md),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Header Row: Title & Active Status Pill
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Row(
-                  children: [
-                    Container(
-                      width: 4,
-                      height: 12,
-                      decoration: BoxDecoration(
-                        color: colors.copperGold,
-                        borderRadius: BorderRadius.circular(2),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      'DISPATCH AVAILABILITY'.tr(context),
-                      style: TextStyle(
-                        color: colors.copperGold,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: 0.8,
-                      ),
-                    ),
-                  ],
+                Text(
+                  'DISPATCH AVAILABILITY'.tr(context),
+                  style: FixoraTypography.eyebrow.copyWith(
+                    color: FixoraColors.textSecondary,
+                  ),
                 ),
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: _getAvailabilityColor(currentStatus).withOpacity(0.18),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: _getAvailabilityColor(currentStatus),
-                      width: 1,
-                    ),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Container(
-                        width: 7,
-                        height: 7,
-                        decoration: BoxDecoration(
-                          color: _getAvailabilityColor(currentStatus),
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                      const SizedBox(width: 5),
-                      Text(
-                        currentStatus.tr(context),
-                        style: TextStyle(
-                          color: _getAvailabilityColor(currentStatus),
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: 0.5,
-                        ),
-                      ),
-                    ],
-                  ),
+                FixoraStatusBadge(
+                  label: currentStatus.tr(context),
+                  tone: currentStatus == 'AVAILABLE'
+                      ? FixoraBadgeTone.success
+                      : (currentStatus == 'BUSY'
+                          ? FixoraBadgeTone.warning
+                          : FixoraBadgeTone.error),
+                  compact: true,
                 ),
               ],
             ),
-
-            const SizedBox(height: 12),
-
-            // 3-Button Layout with Smooth Selection Animations
-            Row(
-              children: [
-                _buildAvailabilityOption(
-                  status: 'AVAILABLE',
-                  label: 'Available'.tr(context),
-                  icon: Icons.check_circle_rounded,
-                  color: AppColors.success,
-                  colors: colors,
-                ),
-                const SizedBox(width: 8),
-                _buildAvailabilityOption(
-                  status: 'BUSY',
-                  label: 'Busy / On Job'.tr(context),
-                  icon: Icons.engineering_rounded,
-                  color: const Color(0xFFF2B66D),
-                  colors: colors,
-                ),
-                const SizedBox(width: 8),
-                _buildAvailabilityOption(
-                  status: 'OFFLINE',
-                  label: 'Offline'.tr(context),
-                  icon: Icons.power_settings_new_rounded,
-                  color: AppColors.error,
-                  colors: colors,
-                ),
-              ],
+            const SizedBox(height: FixoraSpacing.sm),
+            Container(
+              padding: const EdgeInsets.all(4),
+              decoration: BoxDecoration(
+                color: FixoraColors.secondaryBackground,
+                borderRadius: BorderRadius.circular(FixoraSpacing.radiusMd),
+                border: Border.all(color: FixoraColors.borderSubtle),
+              ),
+              child: Row(
+                children: [
+                  _buildAvailabilityOption(
+                    status: 'AVAILABLE',
+                    label: 'Available'.tr(context),
+                    icon: Icons.check_circle_rounded,
+                    color: FixoraColors.success,
+                    colors: colors,
+                  ),
+                  const SizedBox(width: 4),
+                  _buildAvailabilityOption(
+                    status: 'BUSY',
+                    label: 'Busy / On Job'.tr(context),
+                    icon: Icons.engineering_rounded,
+                    color: FixoraColors.warning,
+                    colors: colors,
+                  ),
+                  const SizedBox(width: 4),
+                  _buildAvailabilityOption(
+                    status: 'OFFLINE',
+                    label: 'Offline'.tr(context),
+                    icon: Icons.power_settings_new_rounded,
+                    color: FixoraColors.error,
+                    colors: colors,
+                  ),
+                ],
+              ),
             ),
           ],
         ),
@@ -964,84 +858,52 @@ class _ExpertHomeScreenState extends State<ExpertHomeScreen>
         (_technician?.availabilityStatus ?? 'AVAILABLE') == status;
 
     return Expanded(
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: () => _changeAvailability(status),
-          borderRadius: BorderRadius.circular(12),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 240),
-            curve: Curves.easeInOut,
-            padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 4),
-            decoration: BoxDecoration(
-              gradient: isSelected
-                  ? LinearGradient(
-                      colors: [
-                        color.withOpacity(0.28),
-                        color.withOpacity(0.12),
-                      ],
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                    )
-                  : null,
-              color: isSelected ? null : colors.inputBg,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                color: isSelected ? color : colors.border.withOpacity(0.7),
-                width: isSelected ? 1.6 : 1.0,
-              ),
-              boxShadow: isSelected
-                  ? [
-                      BoxShadow(
-                        color: color.withOpacity(0.22),
-                        blurRadius: 8,
-                        offset: const Offset(0, 2),
-                      ),
-                    ]
-                  : null,
+      child: GestureDetector(
+        onTap: () => _changeAvailability(status),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          curve: Curves.easeOut,
+          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
+          decoration: BoxDecoration(
+            color: isSelected
+                ? color.withValues(alpha: 0.16)
+                : Colors.transparent,
+            borderRadius: BorderRadius.circular(FixoraSpacing.radiusSm),
+            border: Border.all(
+              color: isSelected
+                  ? color.withValues(alpha: 0.6)
+                  : Colors.transparent,
+              width: 1.0,
             ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  icon,
-                  color: isSelected ? color : colors.textSecondary,
-                  size: 17,
-                ),
-                const SizedBox(height: 4),
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color:
-                          isSelected ? colors.textPrimary : colors.textSecondary,
-                      fontSize: 11,
-                      fontWeight:
-                          isSelected ? FontWeight.w900 : FontWeight.w600,
-                    ),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                icon,
+                color: isSelected ? color : FixoraColors.textMuted,
+                size: 18,
+              ),
+              const SizedBox(height: 4),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  textAlign: TextAlign.center,
+                  style: FixoraTypography.caption.copyWith(
+                    color: isSelected
+                        ? FixoraColors.textPrimary
+                        : FixoraColors.textMuted,
+                    fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
                   ),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),
     );
-  }
-
-  Color _getAvailabilityColor(String? status) {
-    switch (status) {
-      case 'AVAILABLE':
-        return AppColors.success;
-      case 'BUSY':
-        return const Color(0xFFF2B66D);
-      case 'OFFLINE':
-      default:
-        return AppColors.error;
-    }
   }
 
   // ---------------------------------------------------------------------------
@@ -1117,24 +979,61 @@ class _ExpertHomeScreenState extends State<ExpertHomeScreen>
   }
 
   Widget _buildNearbyMap(ThemeColors colors) {
-    return MiniRadarMap(
-      technician: _technician,
-      nearbyRequests: _nearbyRequests,
-      initialRadiusKm: _selectedRadiusKm,
-      onRadiusChanged: (newRadius) {
-        setState(() {
-          _selectedRadiusKm = newRadius;
-        });
-      },
-      height: 230, // Clean, spacious map card height
-      onExpand: () => Navigator.of(context)
-          .pushNamed('/map')
-          .then((_) => _loadAll()),
-      onSelectRequest: (req) {
-        Navigator.of(context)
-            .pushNamed('/request_details', arguments: req)
-            .then((_) => _loadAll());
-      },
+    final filteredCount = _radiusFilteredRequests.length;
+    return Column(
+      children: [
+        MiniRadarMap(
+          technician: _technician,
+          nearbyRequests: _nearbyRequests,
+          initialRadiusKm: _selectedRadiusKm,
+          locationSnapshot: _locationSnapshot,
+          onRetryLocation: _initLocation,
+          onRadiusChanged: (newRadius) {
+            setState(() {
+              _selectedRadiusKm = newRadius;
+            });
+          },
+          height: 190, // Balanced, interactive map container
+          onExpand: () => Navigator.of(context)
+              .pushNamed('/map')
+              .then((_) => _loadAll()),
+          onSelectRequest: (req) {
+            Navigator.of(context)
+                .pushNamed('/request_details', arguments: req)
+                .then((_) => _loadAll());
+          },
+        ),
+        const SizedBox(height: FixoraSpacing.xs),
+        Padding(
+          padding: EdgeInsets.symmetric(
+            horizontal: FixoraSpacing.horizontalPadding(context),
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  filteredCount == 0
+                      ? 'No nearby requests within $_selectedRadiusKm km'
+                      : '$filteredCount active request${filteredCount == 1 ? '' : 's'} within $_selectedRadiusKm km',
+                  style: FixoraTypography.bodySmall,
+                ),
+              ),
+              TextButton.icon(
+                onPressed: _navigateToRequests,
+                icon: const Icon(Icons.list_alt_rounded, size: 16),
+                label: const Text('View Nearby'),
+                style: TextButton.styleFrom(
+                  foregroundColor: FixoraColors.primaryAccent,
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  minimumSize: Size.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 
@@ -1280,196 +1179,66 @@ class _ExpertHomeScreenState extends State<ExpertHomeScreen>
   // 7. TODAY'S OVERVIEW (2x2 Interactive Cards)
   // ---------------------------------------------------------------------------
   Widget _buildTodaysOverviewSection(ThemeColors colors) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20.0),
-          child: Row(
+    final pad = FixoraSpacing.horizontalPadding(context);
+    return Padding(
+      padding: EdgeInsets.symmetric(horizontal: pad),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          FixoraSectionHeader(
+            title: "Today's Overview".tr(context),
+            subtitle: 'Live operational metrics',
+          ),
+          const SizedBox(height: FixoraSpacing.sm),
+          Row(
             children: [
-              Container(
-                width: 4,
-                height: 14,
-                decoration: BoxDecoration(
-                  color: colors.copperGold,
-                  borderRadius: BorderRadius.circular(2),
+              Expanded(
+                child: FixoraStatCard(
+                  title: "Today's Jobs".tr(context),
+                  value: '${_stats["todayJobs"] ?? 0}',
+                  icon: Icons.calendar_today_rounded,
+                  accentColor: FixoraColors.secondaryAccent,
+                  onTap: () => _navigateToJobs(subTab: 'active'),
                 ),
               ),
-              const SizedBox(width: 8),
-              Text(
-                "TODAY'S OVERVIEW".tr(context),
-                style: TextStyle(
-                  color: colors.textPrimary,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w900,
-                  letterSpacing: 0.8,
+              const SizedBox(width: FixoraSpacing.sm),
+              Expanded(
+                child: FixoraStatCard(
+                  title: 'Pending'.tr(context),
+                  value: '${_stats["pendingJobs"] ?? 0}',
+                  icon: Icons.access_time_rounded,
+                  accentColor: FixoraColors.warning,
+                  onTap: _navigateToRequests,
                 ),
               ),
             ],
           ),
-        ),
-        const SizedBox(height: 12),
-
-        // Row 1: Today's Jobs & Pending
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20.0),
-          child: Row(
+          const SizedBox(height: FixoraSpacing.sm),
+          Row(
             children: [
-              _buildStatCard(
-                "Today's Jobs".tr(context),
-                '${_stats["todayJobs"] ?? 0}',
-                Icons.calendar_today_outlined,
-                false,
-                colors,
-                onTap: () => _navigateToJobs(subTab: 'active'),
+              Expanded(
+                child: FixoraStatCard(
+                  title: 'Completed'.tr(context),
+                  value: '${_stats["completedJobs"] ?? 0}',
+                  icon: Icons.check_circle_outline_rounded,
+                  accentColor: FixoraColors.success,
+                  onTap: () => _navigateToJobs(subTab: 'completed'),
+                ),
               ),
-              const SizedBox(width: 12),
-              _buildStatCard(
-                'Pending'.tr(context),
-                '${_stats["pendingJobs"] ?? 0}',
-                Icons.access_time_rounded,
-                false,
-                colors,
-                onTap: _navigateToRequests,
+              const SizedBox(width: FixoraSpacing.sm),
+              Expanded(
+                child: FixoraStatCard(
+                  title: 'Earnings'.tr(context),
+                  value: '₹${_stats["todayEarnings"] ?? 0}',
+                  icon: Icons.account_balance_wallet_rounded,
+                  accentColor: FixoraColors.primaryAccent,
+                  highlightBorder: true,
+                  onTap: _navigateToEarnings,
+                ),
               ),
             ],
           ),
-        ),
-
-        const SizedBox(height: 12),
-
-        // Row 2: Completed & Earnings
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20.0),
-          child: Row(
-            children: [
-              _buildStatCard(
-                'Completed'.tr(context),
-                '${_stats["completedJobs"] ?? 0}',
-                Icons.check_circle_outline,
-                false,
-                colors,
-                onTap: () => _navigateToJobs(subTab: 'completed'),
-              ),
-              const SizedBox(width: 12),
-              _buildStatCard(
-                'Earnings'.tr(context),
-                '₹${_stats["todayEarnings"] ?? 0}',
-                Icons.account_balance_wallet_outlined,
-                true,
-                colors,
-                onTap: _navigateToEarnings,
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildStatCard(
-    String title,
-    String value,
-    IconData icon,
-    bool highlight,
-    ThemeColors colors, {
-    VoidCallback? onTap,
-  }) {
-    return Expanded(
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(16),
-          splashColor: colors.copperGold.withOpacity(0.18),
-          highlightColor: colors.copperGold.withOpacity(0.08),
-          child: Ink(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                colors: [
-                  colors.cardBg,
-                  highlight
-                      ? colors.copperGold.withOpacity(colors.isDark ? 0.2 : 0.1)
-                      : colors.secondaryTeal
-                          .withOpacity(colors.isDark ? 0.18 : 0.08),
-                ],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(
-                color: highlight
-                    ? colors.copperGold.withOpacity(0.7)
-                    : colors.border.withOpacity(0.85),
-                width: 1.2,
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black
-                      .withOpacity(colors.isDark ? 0.28 : 0.06),
-                  blurRadius: 8,
-                  offset: const Offset(0, 3),
-                ),
-                if (highlight)
-                  BoxShadow(
-                    color: colors.copperGold.withOpacity(0.12),
-                    blurRadius: 10,
-                    offset: const Offset(0, 2),
-                  ),
-              ],
-            ),
-            child: Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                    color: highlight
-                        ? colors.copperGold.withOpacity(0.2)
-                        : colors.secondaryTeal
-                            .withOpacity(colors.isDark ? 0.25 : 0.15),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Icon(
-                    icon,
-                    color: highlight ? colors.copperGold : colors.secondaryTeal,
-                    size: 20,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: colors.textSecondary,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const SizedBox(height: 3),
-                      Text(
-                        value,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color:
-                              highlight ? colors.copperGold : colors.textPrimary,
-                          fontSize: 17,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
+        ],
       ),
     );
   }

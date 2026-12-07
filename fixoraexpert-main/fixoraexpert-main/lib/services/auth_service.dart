@@ -6,6 +6,7 @@ import '../models/technician_model.dart';
 import '../models/customer_model.dart';
 import '../core/utils/crypto_util.dart';
 import 'technician_service.dart';
+import 'job_service.dart';
 import 'fixora_api_client.dart';
 
 class AuthService {
@@ -107,12 +108,29 @@ class AuthService {
         _cachedSession = session;
       }
 
-      // 3. Restore in-memory session and user services
+      // 3. Verify JWT token against backend when present
+      final apiToken = await FixoraApiClient.getToken();
+      if (apiToken != null && apiToken.isNotEmpty) {
+        final remoteUser = await FixoraApiClient.fetchCurrentUserProfile();
+        if (remoteUser == null) {
+          final stillHasToken = await FixoraApiClient.getToken();
+          if (stillHasToken == null) {
+            await logout();
+            return false;
+          }
+        } else {
+          await TechnicianService.getCurrentSession(forceRemote: true);
+        }
+      }
+
+      // 4. Restore in-memory session and user services
       _cachedIsValid = true;
       final active = _cachedSession ?? session;
 
       if (active.role == 'technician') {
-        if (active.userData != null) {
+        if (TechnicianService.currentSessionSync != null) {
+          await updateActiveSessionTechnician(TechnicianService.currentSessionSync!);
+        } else if (active.userData != null) {
           final tech = TechnicianModel.fromJson(active.userData!);
           await TechnicianService.setCurrentSession(tech);
         } else {
@@ -270,10 +288,11 @@ class AuthService {
     await prefs.remove(_authSessionKey);
     await prefs.remove(_lastActiveRoleKey);
 
-    // Clear technician session state without recursion
+    // Clear technician session state and job caches without recursion
     if (clearTechnician) {
       await TechnicianService.clearCurrentSession(notifyAuth: false);
     }
+    await JobService.clearCaches();
 
     await FixoraApiClient.clearToken();
 

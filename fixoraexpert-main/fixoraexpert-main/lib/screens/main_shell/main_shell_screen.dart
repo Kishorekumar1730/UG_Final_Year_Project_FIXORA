@@ -3,6 +3,8 @@ import 'package:provider/provider.dart';
 import '../../core/constants/colors.dart';
 import '../../widgets/bottom_nav_bar.dart';
 import '../../services/settings_provider.dart';
+import '../../services/realtime_sync_service.dart';
+import '../../theme/fixora_colors.dart';
 import '../home/expert_home_screen.dart';
 import '../service_requests/service_requests_screen.dart';
 import '../completed_jobs/completed_jobs_screen.dart';
@@ -71,10 +73,45 @@ class _MainShellScreenState extends State<MainShellScreen> {
   @override
   void initState() {
     super.initState();
-    _currentTabIndex = widget.initialTab.clamp(0, 4);
+    _currentTabIndex = widget.initialTab.clamp(0, 3);
     if (widget.initialJobsSubTab != null) {
       CompletedJobsScreen.selectSubTab(widget.initialJobsSubTab!);
     }
+    _initRealtimeSync();
+  }
+
+  Future<void> _initRealtimeSync() async {
+    final sync = ExpertRealtimeSyncService();
+    sync.onRealtimeEvent = (event) {
+      if (!mounted) return;
+      final title = event['title']?.toString() ?? 'FIXORA Update';
+      final body = event['body']?.toString() ?? '';
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: FixoraColors.primaryAccent,
+          content: Text(
+            body.isNotEmpty ? '$title: $body' : title,
+            style: const TextStyle(color: Colors.white),
+          ),
+          action: SnackBarAction(
+            label: 'View',
+            textColor: Colors.white,
+            onPressed: () => _onTabChanged(1),
+          ),
+        ),
+      );
+    };
+    sync.onNotificationTap = (_) {
+      if (mounted) _onTabChanged(1);
+    };
+    await sync.registerCurrentFcmToken();
+    await sync.connectWebSocket();
+  }
+
+  @override
+  void dispose() {
+    ExpertRealtimeSyncService().disconnect();
+    super.dispose();
   }
 
   @override
@@ -82,7 +119,7 @@ class _MainShellScreenState extends State<MainShellScreen> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.initialTab != widget.initialTab) {
       setState(() {
-        _currentTabIndex = widget.initialTab.clamp(0, 4);
+        _currentTabIndex = widget.initialTab.clamp(0, 3);
       });
     }
     if (widget.initialJobsSubTab != null &&
@@ -97,7 +134,7 @@ class _MainShellScreenState extends State<MainShellScreen> {
     }
     if (!mounted) return;
     setState(() {
-      _currentTabIndex = index.clamp(0, 4);
+      _currentTabIndex = index.clamp(0, 3);
     });
   }
 
@@ -128,6 +165,7 @@ class _MainShellScreenState extends State<MainShellScreen> {
         },
         child: Scaffold(
           backgroundColor: colors.background,
+          resizeToAvoidBottomInset: false,
           body: IndexedStack(
             key: ValueKey('main_shell_stack_${settings.languageCode}'),
             index: _currentTabIndex,
@@ -139,9 +177,10 @@ class _MainShellScreenState extends State<MainShellScreen> {
             ],
           ),
           bottomNavigationBar: SafeArea(
+            top: false,
             child: Padding(
               padding:
-                  const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
+                  const EdgeInsets.fromLTRB(16.0, 4.0, 16.0, 8.0),
               child: BottomNavBar(
                 key: ValueKey('main_bottom_nav_${settings.languageCode}'),
                 currentTabIndex: _currentTabIndex,

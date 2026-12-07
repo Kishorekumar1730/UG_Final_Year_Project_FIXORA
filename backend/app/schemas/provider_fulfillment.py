@@ -102,3 +102,32 @@ class ProviderDashboardResponse(BaseModel):
     active_booking: Optional[ProviderJobItemResponse] = None
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class ProviderCapabilityItemResponse(BaseModel):
+    """Capability mapping returned to technician profile / skills screens."""
+    id: int
+    service_item_id: int
+    service_slug: str
+    service_name: str
+    category_slug: Optional[str] = None
+    category_name: Optional[str] = None
+    experience_tier: str = "standard"
+    is_certified: bool = False
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class ProviderCapabilityEntry(BaseModel):
+    """Single capability assignment payload entry."""
+    service_item_id: Optional[int] = None
+    service_slug: Optional[str] = None
+    experience_tier: str = Field(default="standard")
+    is_certified: bool = False
+
+
+class ProviderCapabilitiesUpdateRequest(BaseModel):
+    """Bulk replace payload for provider service skills/capabilities."""
+    service_item_ids: Optional[List[int]] = None
+    service_slugs: Optional[List[str]] = None
+    capabilities: Optional[List[ProviderCapabilityEntry]] = None

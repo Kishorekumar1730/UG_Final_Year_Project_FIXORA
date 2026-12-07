@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../providers/app_state.dart';
-import 'auth_selection_screen.dart';
-
-import '../widgets/liquid_button.dart';
+import '../theme/fixora_colors.dart';
+import '../theme/fixora_spacing.dart';
+import '../theme/fixora_typography.dart';
 import '../utils/page_transitions.dart';
+import '../widgets/fixora_buttons.dart';
+import '../widgets/fixora_card.dart';
+import 'auth_selection_screen.dart';
 
 class LanguageOption {
   final String name;
@@ -21,11 +24,12 @@ class LanguageOption {
 
 class LanguageSelectionScreen extends StatefulWidget {
   final bool isFromOnboarding;
-  
+
   const LanguageSelectionScreen({super.key, this.isFromOnboarding = true});
 
   @override
-  State<LanguageSelectionScreen> createState() => _LanguageSelectionScreenState();
+  State<LanguageSelectionScreen> createState() =>
+      _LanguageSelectionScreenState();
 }
 
 class _LanguageSelectionScreenState extends State<LanguageSelectionScreen> {
@@ -52,173 +56,150 @@ class _LanguageSelectionScreenState extends State<LanguageSelectionScreen> {
     LanguageOption(name: '한국어', englishName: 'Korean', code: 'ko'),
     LanguageOption(name: 'Türkçe', englishName: 'Turkish', code: 'tr'),
     LanguageOption(name: 'Tiếng Việt', englishName: 'Vietnamese', code: 'vi'),
-    LanguageOption(name: 'Bahasa Indonesia', englishName: 'Indonesian', code: 'id'),
+    LanguageOption(
+      name: 'Bahasa Indonesia',
+      englishName: 'Indonesian',
+      code: 'id',
+    ),
     LanguageOption(name: 'ไทย', englishName: 'Thai', code: 'th'),
   ];
 
-  String _tempSelectedCode = 'en';
+  late String _tempSelectedCode;
+
+  @override
+  void initState() {
+    super.initState();
+    _tempSelectedCode =
+        context.read<AppState>().selectedLanguageCode;
+  }
 
   @override
   Widget build(BuildContext context) {
+    final width = MediaQuery.sizeOf(context).width;
+    final horizontalPad = FixoraSpacing.horizontalPadding(context);
+    final crossAxisCount = width >= 600 ? 3 : 2;
+
     return Scaffold(
-      backgroundColor: const Color(0xFF0C1015),
+      backgroundColor: FixoraColors.primaryBackground,
       body: Stack(
         children: [
-          // Clean Obsidian Ambient Gradient Backdrop
           Container(
             decoration: const BoxDecoration(
-              gradient: RadialGradient(
-                center: Alignment(0.0, -0.6),
-                radius: 1.2,
-                colors: [
-                  Color(0xFF17202D),
-                  Color(0xFF0C1015),
-                ],
-              ),
+              gradient: FixoraColors.subtleAmbientRadial,
             ),
           ),
-
-          // Subtle ambient glow accent
-          Positioned(
-            top: -120,
-            right: -80,
-            child: Container(
-              width: 320,
-              height: 320,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: const Color(0xFF00E5FF).withValues(alpha: 0.04),
-              ),
-            ),
-          ),
-          Positioned(
-            bottom: -100,
-            left: -80,
-            child: Container(
-              width: 280,
-              height: 280,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: const Color(0xFFFF5A00).withValues(alpha: 0.04),
-              ),
-            ),
-          ),
-
           SafeArea(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const SizedBox(height: 24),
-                
-                // Globe Icon Header
-                Center(
-                  child: Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF00E5FF).withValues(alpha: 0.08),
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: const Color(0xFF00E5FF).withValues(alpha: 0.25),
-                        width: 1,
-                      ),
-                    ),
-                    child: const Icon(
-                      Icons.language_rounded,
-                      color: Color(0xFF00E5FF),
-                      size: 36,
-                    ),
+                Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    horizontalPad,
+                    FixoraSpacing.sm,
+                    horizontalPad,
+                    FixoraSpacing.sm,
                   ),
-                ),
-                const SizedBox(height: 16),
-
-                // "Select Language" Title
-                Center(
                   child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        'Select Language',
-                        style: GoogleFonts.outfit(
-                          fontSize: 26,
-                          fontWeight: FontWeight.w700,
-                          color: Colors.white,
-                          letterSpacing: 0.5,
+                      if (!widget.isFromOnboarding &&
+                          Navigator.of(context).canPop()) ...[
+                        FixoraIconButton(
+                          icon: Icons.arrow_back_ios_new_rounded,
+                          size: 40,
+                          iconSize: 18,
+                          onPressed: () => Navigator.of(context).pop(),
                         ),
-                      ),
-                      const SizedBox(height: 6),
-                      Container(
-                        width: 120,
-                        height: 2,
-                        decoration: const BoxDecoration(
-                          gradient: LinearGradient(
-                            colors: [
-                              Color(0xFF00E5FF),
-                              Colors.transparent,
-                            ],
+                        const SizedBox(height: FixoraSpacing.md),
+                      ],
+                      Row(
+                        children: [
+                          Container(
+                            width: 44,
+                            height: 44,
+                            decoration: BoxDecoration(
+                              color: FixoraColors.accentSoftFill,
+                              borderRadius: BorderRadius.circular(
+                                FixoraSpacing.radiusMd,
+                              ),
+                              border: Border.all(
+                                color: FixoraColors.primaryAccent
+                                    .withValues(alpha: 0.35),
+                              ),
+                            ),
+                            child: const Icon(
+                              Icons.language_rounded,
+                              color: FixoraColors.primaryAccent,
+                              size: 22,
+                            ),
                           ),
-                        ),
+                          const SizedBox(width: FixoraSpacing.sm),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'LOCALIZATION',
+                                  style: FixoraTypography.eyebrow,
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  'Select Language',
+                                  style: FixoraTypography.headlineLarge,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: FixoraSpacing.xs),
+                      Text(
+                        'Choose your preferred language to continue',
+                        style: FixoraTypography.bodyMedium,
                       ),
                     ],
                   ),
                 ),
-                const SizedBox(height: 8),
-
-                // Subtitle
-                Center(
-                  child: Text(
-                    'choose your preferred language to continue',
-                    style: GoogleFonts.outfit(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w500,
-                      color: Colors.white70,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 24),
-
-                // Language Grid
+                const SizedBox(height: FixoraSpacing.xs),
                 Expanded(
                   child: GridView.builder(
-                    padding: const EdgeInsets.symmetric(horizontal: 24.0),
-                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: 2,
-                      mainAxisSpacing: 16,
-                      crossAxisSpacing: 16,
-                      childAspectRatio: 1.35,
+                    padding: EdgeInsets.symmetric(
+                      horizontal: horizontalPad,
+                      vertical: FixoraSpacing.xs,
+                    ),
+                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: crossAxisCount,
+                      mainAxisSpacing: FixoraSpacing.sm,
+                      crossAxisSpacing: FixoraSpacing.sm,
+                      childAspectRatio: width < 360 ? 1.25 : 1.4,
                     ),
                     itemCount: _languages.length,
                     itemBuilder: (context, index) {
                       final lang = _languages[index];
-                      final isSelected = _tempSelectedCode == lang.code;
-                      return _buildLanguageCard(lang, isSelected);
+                      return _buildLanguageCard(
+                        lang,
+                        _tempSelectedCode == lang.code,
+                      );
                     },
                   ),
                 ),
-
-                // Confirm Button
-                Padding(
-                  padding: const EdgeInsets.all(24.0),
-                  child: LiquidButton(
-                    onPressed: _handleConfirm,
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        const Icon(
-                          Icons.arrow_forward_rounded,
-                          color: Colors.white,
-                          size: 20,
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          'Continue',
-                          style: GoogleFonts.outfit(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w600,
-                            color: Colors.white,
-                            letterSpacing: 1,
-                          ),
-                        ),
-                      ],
+                Container(
+                  padding: EdgeInsets.fromLTRB(
+                    horizontalPad,
+                    FixoraSpacing.sm,
+                    horizontalPad,
+                    FixoraSpacing.md,
+                  ),
+                  decoration: const BoxDecoration(
+                    color: FixoraColors.primaryBackground,
+                    border: Border(
+                      top: BorderSide(color: FixoraColors.borderSubtle),
                     ),
+                  ),
+                  child: FixoraPrimaryButton(
+                    label: 'Continue',
+                    icon: Icons.arrow_forward_rounded,
+                    onPressed: _handleConfirm,
                   ),
                 ),
               ],
@@ -230,91 +211,58 @@ class _LanguageSelectionScreenState extends State<LanguageSelectionScreen> {
   }
 
   Widget _buildLanguageCard(LanguageOption lang, bool isSelected) {
-    return GestureDetector(
+    return FixoraCard(
       onTap: () {
+        HapticFeedback.selectionClick();
         setState(() {
           _tempSelectedCode = lang.code;
         });
       },
-      child: Container(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(14),
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: isSelected
-                ? [
-                    const Color(0xFF00E5FF).withValues(alpha: 0.15),
-                    const Color(0xFF1E1E1E),
-                  ]
-                : [
-                    const Color(0xFF1E1E1E),
-                    const Color(0xFF151515),
-                  ],
-          ),
-          border: Border.all(
-            color: isSelected
-                ? const Color(0xFF00E5FF)
-                : const Color(0xFF00E5FF).withValues(alpha: 0.15),
-            width: isSelected ? 1.5 : 1,
-          ),
-          boxShadow: isSelected
-              ? [
-                  BoxShadow(
-                    color: const Color(0xFFFF9E5E).withValues(alpha: 0.6),
-                    blurRadius: 15,
-                    spreadRadius: 2,
-                    offset: const Offset(0, 0),
-                  ),
-                ]
-              : null,
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(12.0),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
+      isSelected: isSelected,
+      padding: const EdgeInsets.symmetric(
+        horizontal: FixoraSpacing.sm,
+        vertical: FixoraSpacing.sm,
+      ),
+      borderRadius: FixoraSpacing.radiusMd,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              // Language Native Name
-              Text(
-                lang.name,
-                style: GoogleFonts.outfit(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
-                  color: isSelected ? const Color(0xFF00E5FF) : const Color(0xFFE5E5E5),
+              Expanded(
+                child: Text(
+                  lang.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: FixoraTypography.titleMedium.copyWith(
+                    color: isSelected
+                        ? FixoraColors.textPrimary
+                        : FixoraColors.textSecondary,
+                  ),
                 ),
               ),
-              const SizedBox(height: 4),
-              // English translation label
-              Text(
-                lang.englishName,
-                style: GoogleFonts.outfit(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w300,
-                  color: const Color(0xFF888888),
-                ),
-              ),
-              const SizedBox(height: 10),
-              // Circular Radio-style indicator
               Container(
-                width: 14,
-                height: 14,
+                width: 18,
+                height: 18,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   border: Border.all(
                     color: isSelected
-                        ? const Color(0xFF00E5FF)
-                        : const Color(0xFF888888).withValues(alpha: 0.5),
+                        ? FixoraColors.primaryAccent
+                        : FixoraColors.border,
                     width: 1.5,
                   ),
                 ),
                 child: isSelected
                     ? Center(
                         child: Container(
-                          width: 8,
-                          height: 8,
+                          width: 9,
+                          height: 9,
                           decoration: const BoxDecoration(
                             shape: BoxShape.circle,
-                            color: Color(0xFF00E5FF),
+                            color: FixoraColors.primaryAccent,
                           ),
                         ),
                       )
@@ -322,22 +270,30 @@ class _LanguageSelectionScreenState extends State<LanguageSelectionScreen> {
               ),
             ],
           ),
-        ),
+          Text(
+            lang.englishName,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: FixoraTypography.bodySmall.copyWith(
+              color: isSelected
+                  ? FixoraColors.primaryAccent
+                  : FixoraColors.textMuted,
+            ),
+          ),
+        ],
       ),
     );
   }
 
   void _handleConfirm() {
-    // Set language in provider
-    Provider.of<AppState>(context, listen: false).setLanguage(_tempSelectedCode);
+    Provider.of<AppState>(context, listen: false)
+        .setLanguage(_tempSelectedCode);
 
     if (widget.isFromOnboarding) {
-      // Navigate to AuthSelectionScreen with a rolling transition
       Navigator.of(context).pushReplacement(
-        RollingPageRoute(page: const AuthSelectionScreen()),
+        SmoothPageRoute(page: const AuthSelectionScreen()),
       );
     } else {
-      // Just return back
       Navigator.of(context).pop();
     }
   }

@@ -2,20 +2,20 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../models/user_model.dart';
 import '../providers/app_state.dart';
 import '../services/api_service.dart';
+import '../theme/fixora_colors.dart';
+import '../theme/fixora_spacing.dart';
+import '../theme/fixora_typography.dart';
 import '../utils/page_transitions.dart';
 import '../widgets/fixora_brand_logo.dart';
 import 'customer/customer_home.dart';
 import 'language_selection_screen.dart';
 import 'provider/provider_home.dart';
 
-/// Custom-designed FIXORA Customer Application Splash Screen.
-/// Seamlessly continues from the native #0C1015 launch background with
-/// animated AI diagnostic rings, geometric emblem reveal, and smooth routing.
+/// FIXORA Application Splash Screen aligned with the dark automotive-tech system.
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
 
@@ -47,17 +47,17 @@ class _SplashScreenState extends State<SplashScreen>
 
     _pulseController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 2600),
+      duration: const Duration(milliseconds: 2800),
     )..repeat();
 
     _logoScale = TweenSequence<double>([
       TweenSequenceItem(
-        tween: Tween(begin: 0.78, end: 1.04)
+        tween: Tween(begin: 0.82, end: 1.03)
             .chain(CurveTween(curve: Curves.easeOutBack)),
         weight: 55,
       ),
       TweenSequenceItem(
-        tween: Tween(begin: 1.04, end: 1.0)
+        tween: Tween(begin: 1.03, end: 1.0)
             .chain(CurveTween(curve: Curves.easeInOut)),
         weight: 45,
       ),
@@ -73,7 +73,7 @@ class _SplashScreenState extends State<SplashScreen>
 
     _textSlide = CurvedAnimation(
       parent: _entranceController,
-      curve: const Interval(0.28, 0.72, curve: Curves.easeOutCubic),
+      curve: const Interval(0.25, 0.7, curve: Curves.easeOutCubic),
     );
 
     _progressAnim = CurvedAnimation(
@@ -84,7 +84,6 @@ class _SplashScreenState extends State<SplashScreen>
     _entranceController.forward();
     _resolveNextDestination();
 
-    // Show redesigned splash cleanly for ~2.6s, then transition smoothly
     Timer(const Duration(milliseconds: 2600), _navigateAway);
   }
 
@@ -94,15 +93,23 @@ class _SplashScreenState extends State<SplashScreen>
       final userData = await ApiService().fetchCurrentUser();
       if (userData != null && mounted) {
         final fullName = (userData['full_name'] as String? ?? '').trim();
-        final nameParts = fullName.split(' ');
+        final nameParts = fullName.isNotEmpty ? fullName.split(' ') : <String>[];
+        final custProfile = userData['customer_profile'] as Map<String, dynamic>?;
+        final provProfile = userData['provider_profile'] as Map<String, dynamic>?;
+        final resolvedLocation =
+            (custProfile?['default_address'] as String?) ??
+            (provProfile?['operating_city'] as String?) ??
+            '';
         final userModel = UserModel(
           uid: (userData['id'] ?? '').toString(),
           firstName: nameParts.isNotEmpty ? nameParts.first : '',
           lastName: nameParts.length > 1 ? nameParts.sublist(1).join(' ') : '',
           email: userData['email'] as String? ?? '',
           phone: userData['phone_number'] as String? ?? '',
-          location: '',
-          role: UserModel.roleFromString(userData['role'] as String? ?? 'customer'),
+          location: resolvedLocation,
+          role: UserModel.roleFromString(
+            userData['role'] as String? ?? 'customer',
+          ),
         );
         context.read<AppState>().setUserModel(userModel);
 
@@ -124,7 +131,7 @@ class _SplashScreenState extends State<SplashScreen>
 
     final nextScreen = _resolvedDestination ?? const LanguageSelectionScreen();
     Navigator.of(context).pushReplacement(
-      RollingPageRoute(page: nextScreen),
+      SmoothPageRoute(page: nextScreen),
     );
   }
 
@@ -138,44 +145,38 @@ class _SplashScreenState extends State<SplashScreen>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF0C1015),
+      backgroundColor: FixoraColors.primaryBackground,
       body: Stack(
         fit: StackFit.expand,
         children: [
-          // Deep radial ambient background
           Container(
             decoration: const BoxDecoration(
               gradient: RadialGradient(
-                center: Alignment(0.0, -0.15),
-                radius: 1.05,
+                center: Alignment(0.0, -0.2),
+                radius: 1.0,
                 colors: [
-                  Color(0xFF161E2B),
-                  Color(0xFF0C1015),
-                  Color(0xFF07090D),
+                  FixoraColors.secondaryBackground,
+                  FixoraColors.primaryBackground,
+                  FixoraColors.elevatedSurface,
                 ],
-                stops: [0.0, 0.62, 1.0],
+                stops: [0.0, 0.58, 1.0],
               ),
             ),
           ),
-
-          // Animated AI geometric rings & technical arcs
           AnimatedBuilder(
             animation: _pulseController,
             builder: (context, _) {
               return CustomPaint(
-                painter: _CustomerSplashGridPainter(
+                painter: _SplashTelemetryPainter(
                   progress: _pulseController.value,
                 ),
               );
             },
           ),
-
-          // Main Center Brand Lockup
           SafeArea(
             child: Column(
               children: [
                 const Spacer(flex: 3),
-
                 AnimatedBuilder(
                   animation: _entranceController,
                   builder: (context, child) {
@@ -184,79 +185,83 @@ class _SplashScreenState extends State<SplashScreen>
                       child: Transform.scale(
                         scale: _logoScale.value,
                         child: const FixoraBrandLogo(
-                          size: 132,
+                          size: 124,
                           showGlow: true,
                         ),
                       ),
                     );
                   },
                 ),
-
-                const SizedBox(height: 28),
-
+                const SizedBox(height: FixoraSpacing.lg),
                 AnimatedBuilder(
                   animation: _textSlide,
                   builder: (context, _) {
                     return Opacity(
                       opacity: _textSlide.value,
                       child: Transform.translate(
-                        offset: Offset(0, 18 * (1 - _textSlide.value)),
+                        offset: Offset(0, 16 * (1 - _textSlide.value)),
                         child: Column(
                           children: [
                             ShaderMask(
                               shaderCallback: (bounds) => const LinearGradient(
                                 colors: [
-                                  Colors.white,
-                                  Color(0xFFFFC19A),
-                                  Color(0xFFFF5A00),
+                                  FixoraColors.textPrimary,
+                                  FixoraColors.accentLight,
                                 ],
                                 begin: Alignment.topLeft,
                                 end: Alignment.bottomRight,
                               ).createShader(bounds),
                               child: Text(
                                 'FIXORA',
-                                style: GoogleFonts.outfit(
-                                  fontSize: 40,
+                                style: FixoraTypography.displayLarge.copyWith(
+                                  fontSize: 38,
                                   fontWeight: FontWeight.w800,
-                                  letterSpacing: 8,
+                                  letterSpacing: 7,
                                   color: Colors.white,
                                 ),
                               ),
                             ),
-                            const SizedBox(height: 10),
-                            Container(
+                            const SizedBox(height: FixoraSpacing.sm),
+                            Padding(
                               padding: const EdgeInsets.symmetric(
-                                horizontal: 16,
-                                vertical: 6,
+                                horizontal: FixoraSpacing.md,
                               ),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFF00E5FF)
-                                    .withValues(alpha: 0.08),
-                                borderRadius: BorderRadius.circular(24),
-                                border: Border.all(
-                                  color: const Color(0xFF00E5FF)
-                                      .withValues(alpha: 0.28),
-                                ),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  const Icon(
-                                    Icons.bolt_rounded,
-                                    color: Color(0xFF00E5FF),
-                                    size: 14,
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: FixoraSpacing.md,
+                                    vertical: 6,
                                   ),
-                                  const SizedBox(width: 6),
-                                  Text(
-                                    'AI-POWERED HOME & AUTO CARE',
-                                    style: GoogleFonts.outfit(
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.w600,
-                                      letterSpacing: 1.8,
-                                      color: Colors.white.withValues(alpha: 0.9),
+                                  decoration: BoxDecoration(
+                                    color: FixoraColors.elevatedSurface,
+                                    borderRadius: BorderRadius.circular(
+                                      FixoraSpacing.radiusPill,
                                     ),
+                                    border:
+                                        Border.all(color: FixoraColors.border),
                                   ),
-                                ],
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      const Icon(
+                                        Icons.bolt_rounded,
+                                        color: FixoraColors.primaryAccent,
+                                        size: 14,
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Text(
+                                        'AI-POWERED HOME & AUTO CARE',
+                                        style:
+                                            FixoraTypography.eyebrow.copyWith(
+                                          fontSize: 10.5,
+                                          letterSpacing: 1.3,
+                                          color: FixoraColors.textSecondary,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
                               ),
                             ),
                           ],
@@ -265,12 +270,11 @@ class _SplashScreenState extends State<SplashScreen>
                     );
                   },
                 ),
-
                 const Spacer(flex: 2),
-
-                // Smooth progress loader & academic footer
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 48.0),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: FixoraSpacing.xxxl,
+                  ),
                   child: AnimatedBuilder(
                     animation: _progressAnim,
                     builder: (context, _) {
@@ -281,21 +285,19 @@ class _SplashScreenState extends State<SplashScreen>
                             child: LinearProgressIndicator(
                               value: _progressAnim.value,
                               minHeight: 3.5,
-                              backgroundColor:
-                                  Colors.white.withValues(alpha: 0.08),
+                              backgroundColor: FixoraColors.elevatedSurface,
                               valueColor: const AlwaysStoppedAnimation<Color>(
-                                Color(0xFFFF5A00),
+                                FixoraColors.primaryAccent,
                               ),
                             ),
                           ),
-                          const SizedBox(height: 14),
+                          const SizedBox(height: FixoraSpacing.sm),
                           Text(
                             'Intelligent On-Demand Service Platform',
-                            style: GoogleFonts.outfit(
+                            textAlign: TextAlign.center,
+                            style: FixoraTypography.caption.copyWith(
                               fontSize: 12,
-                              fontWeight: FontWeight.w400,
-                              letterSpacing: 0.6,
-                              color: Colors.white54,
+                              color: FixoraColors.textMuted,
                             ),
                           ),
                         ],
@@ -303,7 +305,7 @@ class _SplashScreenState extends State<SplashScreen>
                     },
                   ),
                 ),
-                const SizedBox(height: 32),
+                const SizedBox(height: FixoraSpacing.xl),
               ],
             ),
           ),
@@ -313,51 +315,51 @@ class _SplashScreenState extends State<SplashScreen>
   }
 }
 
-class _CustomerSplashGridPainter extends CustomPainter {
+class _SplashTelemetryPainter extends CustomPainter {
   final double progress;
 
-  _CustomerSplashGridPainter({required this.progress});
+  _SplashTelemetryPainter({required this.progress});
 
   @override
   void paint(Canvas canvas, Size size) {
-    final center = Offset(size.width / 2, size.height * 0.42);
-    final maxRadius = size.width * 0.56;
+    final center = Offset(size.width / 2, size.height * 0.41);
+    final maxRadius = size.width * 0.54;
 
-    // Subtle concentric pulse rings
     for (int i = 0; i < 3; i++) {
       final phase = (progress + i / 3) % 1.0;
-      final radius = (maxRadius * 0.34) + (maxRadius * 0.66 * phase);
-      final alpha = (1.0 - phase) * 0.16;
+      final radius = (maxRadius * 0.34) + (maxRadius * 0.64 * phase);
+      final alpha = (1.0 - phase) * 0.14;
 
       final paint = Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.2
-        ..color = (i.isEven ? const Color(0xFFFF5A00) : const Color(0xFF00E5FF))
+        ..strokeWidth = 1.1
+        ..color = (i.isEven
+                ? FixoraColors.primaryAccent
+                : FixoraColors.border)
             .withValues(alpha: alpha);
 
       canvas.drawCircle(center, radius, paint);
     }
 
-    // Subtle precision orbital arc
     final orbitPaint = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.5
+      ..strokeWidth = 1.4
       ..strokeCap = StrokeCap.round
-      ..color = const Color(0xFF00E5FF).withValues(alpha: 0.18);
+      ..color = FixoraColors.primaryAccent.withValues(alpha: 0.22);
 
-    final rect = Rect.fromCircle(center: center, radius: size.width * 0.25);
+    final rect = Rect.fromCircle(center: center, radius: size.width * 0.24);
     final startAngle = progress * 2 * math.pi;
-    canvas.drawArc(rect, startAngle, math.pi * 0.45, false, orbitPaint);
+    canvas.drawArc(rect, startAngle, math.pi * 0.42, false, orbitPaint);
     canvas.drawArc(
       rect,
       startAngle + math.pi,
-      math.pi * 0.35,
+      math.pi * 0.32,
       false,
-      orbitPaint..color = const Color(0xFFFF5A00).withValues(alpha: 0.22),
+      orbitPaint..color = FixoraColors.textMuted.withValues(alpha: 0.18),
     );
   }
 
   @override
-  bool shouldRepaint(covariant _CustomerSplashGridPainter oldDelegate) =>
+  bool shouldRepaint(covariant _SplashTelemetryPainter oldDelegate) =>
       oldDelegate.progress != progress;
 }

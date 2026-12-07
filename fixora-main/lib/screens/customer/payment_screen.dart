@@ -1,6 +1,14 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
+import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
 import '../../providers/app_state.dart';
+import '../../theme/fixora_colors.dart';
+import '../../theme/fixora_spacing.dart';
+import '../../theme/fixora_typography.dart';
+import '../../utils/page_transitions.dart';
+import '../../widgets/fixora_buttons.dart';
+import '../../widgets/fixora_card.dart';
+import '../../widgets/fixora_common.dart';
 import '../mission_passed_screen.dart';
 
 class PaymentScreen extends StatefulWidget {
@@ -18,11 +26,8 @@ class _PaymentScreenState extends State<PaymentScreen> {
   bool _isPaid = false;
 
   void _processPayment() {
-    setState(() {
-      _isPaying = true;
-    });
-    
-    // Simulate payment processing
+    setState(() => _isPaying = true);
+
     Future.delayed(const Duration(seconds: 2), () {
       if (!mounted) return;
       setState(() {
@@ -34,174 +39,122 @@ class _PaymentScreenState extends State<PaymentScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFF0F0F0F),
-      appBar: AppBar(
-        backgroundColor: const Color(0xFF141414),
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white70),
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-        title: Text(
-          'CHECKOUT',
-          style: GoogleFonts.outfit(
-            fontSize: 14,
-            fontWeight: FontWeight.w700,
-            letterSpacing: 2,
-            color: Colors.white,
-          ),
-        ),
-        centerTitle: true,
-      ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(24.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // Bill Summary
-            Container(
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                color: const Color(0xFF151515),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: Colors.white10),
-              ),
-              child: Column(
-                children: [
-                  Text(
-                    'Total Amount Due',
-                    style: GoogleFonts.outfit(
-                      fontSize: 14,
-                      color: Colors.grey[500],
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    '₹${widget.booking.price.toStringAsFixed(2)}',
-                    style: GoogleFonts.outfit(
-                      fontSize: 40,
-                      fontWeight: FontWeight.w800,
-                      color: const Color(0xFF00E5FF),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  const Divider(color: Colors.white10),
-                  const SizedBox(height: 16),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text('Service', style: GoogleFonts.outfit(color: Colors.white70)),
-                      Text(widget.booking.serviceName, style: GoogleFonts.outfit(color: Colors.white)),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 32),
+    final appState = Provider.of<AppState>(context);
+    final horizontalPad = FixoraSpacing.horizontalPadding(context);
 
-            if (!_isPaid) ...[
-              Text(
-                'PAYMENT METHOD',
-                style: GoogleFonts.outfit(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  color: const Color(0xFFFF5A00),
-                  letterSpacing: 1.5,
-                ),
-              ),
-              const SizedBox(height: 16),
-              
-              _buildPaymentOption('UPI', Icons.qr_code_scanner_rounded),
-              const SizedBox(height: 12),
-              _buildPaymentOption('Cash in Hand', Icons.payments_rounded),
-              
-              const SizedBox(height: 40),
-              
-              SizedBox(
-                height: 56,
-                child: ElevatedButton(
-                  onPressed: _isPaying ? null : _processPayment,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF00E5FF),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                  ),
-                  child: _isPaying 
-                      ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(color: Colors.black, strokeWidth: 2))
-                      : Text(
-                          'Pay Now',
-                          style: GoogleFonts.outfit(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w700,
-                            color: Colors.black,
-                          ),
-                        ),
-                ),
-              ),
-            ] else ...[
-              // Technician Confirmation View
-              Container(
-                padding: const EdgeInsets.all(24),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF39FF14).withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: const Color(0xFF39FF14).withValues(alpha: 0.3)),
-                ),
+    return Scaffold(
+      backgroundColor: FixoraColors.primaryBackground,
+      appBar: const FixoraAppBar(title: 'Checkout'),
+      body: SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          padding: EdgeInsets.fromLTRB(
+            horizontalPad,
+            FixoraSpacing.md,
+            horizontalPad,
+            FixoraSpacing.xl,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Bill Summary Card
+              FixoraCard(
+                gradient: FixoraColors.cardGradient,
+                padding: const EdgeInsets.all(FixoraSpacing.lg),
+                borderRadius: FixoraSpacing.radiusXl,
                 child: Column(
                   children: [
-                    const Icon(Icons.check_circle_rounded, color: Color(0xFF39FF14), size: 48),
-                    const SizedBox(height: 16),
                     Text(
-                      'Payment Successful',
-                      style: GoogleFonts.outfit(
-                        fontSize: 20,
-                        fontWeight: FontWeight.w600,
-                        color: Colors.white,
+                      'TOTAL AMOUNT DUE',
+                      style: FixoraTypography.eyebrow,
+                    ),
+                    const SizedBox(height: FixoraSpacing.xs),
+                    Text(
+                      appState.formatPrice(widget.booking.price),
+                      style: FixoraTypography.displayLarge.copyWith(
+                        fontSize: 36,
+                        color: FixoraColors.primaryAccent,
                       ),
                     ),
-                    const SizedBox(height: 8),
-                    Text(
-                      'Waiting for Technician to close the deal...',
-                      textAlign: TextAlign.center,
-                      style: GoogleFonts.outfit(
-                        fontSize: 14,
-                        color: Colors.white70,
-                      ),
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: FixoraSpacing.md),
+                      child: Divider(),
+                    ),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text('Service', style: FixoraTypography.bodySmall),
+                        const SizedBox(width: FixoraSpacing.sm),
+                        Expanded(
+                          child: Text(
+                            widget.booking.serviceName,
+                            textAlign: TextAlign.right,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: FixoraTypography.labelMedium,
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
               ),
-              const SizedBox(height: 40),
-              
-              // Close Deal Button (Simulating Technician's action for demo)
-              SizedBox(
-                height: 56,
-                child: ElevatedButton(
-                  onPressed: () {
-                    // Navigate to Mission Passed Screen
-                    Navigator.of(context).pushReplacement(
-                      MaterialPageRoute(builder: (context) => const MissionPassedScreen()),
-                    );
-                  },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFFFF5A00),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                    elevation: 10,
-                    shadowColor: const Color(0xFFFF5A00).withValues(alpha: 0.5),
-                  ),
-                  child: Text(
-                    'CLOSE DEAL (Technician)',
-                    style: GoogleFonts.outfit(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w800,
-                      color: Colors.white,
-                      letterSpacing: 1.5,
-                    ),
+              const SizedBox(height: FixoraSpacing.xl),
+
+              if (!_isPaid) ...[
+                Text('PAYMENT METHOD', style: FixoraTypography.eyebrow),
+                const SizedBox(height: FixoraSpacing.sm),
+                _buildPaymentOption('UPI', Icons.qr_code_scanner_rounded),
+                const SizedBox(height: FixoraSpacing.sm),
+                _buildPaymentOption('Cash in Hand', Icons.payments_rounded),
+                const SizedBox(height: FixoraSpacing.xxl),
+                FixoraPrimaryButton(
+                  label: 'Pay Now',
+                  icon: Icons.lock_outline_rounded,
+                  isLoading: _isPaying,
+                  onPressed: _isPaying ? null : _processPayment,
+                ),
+              ] else ...[
+                FixoraCard(
+                  borderColor: FixoraColors.success.withValues(alpha: 0.45),
+                  backgroundColor: FixoraColors.success.withValues(alpha: 0.08),
+                  padding: const EdgeInsets.all(FixoraSpacing.xl),
+                  child: Column(
+                    children: [
+                      const Icon(
+                        Icons.check_circle_rounded,
+                        color: FixoraColors.success,
+                        size: 48,
+                      ),
+                      const SizedBox(height: FixoraSpacing.md),
+                      Text(
+                        'Payment Successful',
+                        style: FixoraTypography.headlineMedium,
+                      ),
+                      const SizedBox(height: FixoraSpacing.xs),
+                      Text(
+                        'Waiting for technician confirmation to finalize and close this booking.',
+                        textAlign: TextAlign.center,
+                        style: FixoraTypography.bodyMedium,
+                      ),
+                    ],
                   ),
                 ),
-              ),
+                const SizedBox(height: FixoraSpacing.xl),
+                FixoraPrimaryButton(
+                  label: 'Close Deal (Technician)',
+                  icon: Icons.verified_rounded,
+                  onPressed: () {
+                    Navigator.of(context).pushReplacement(
+                      SmoothPageRoute(
+                        page: const MissionPassedScreen(),
+                      ),
+                    );
+                  },
+                ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );
@@ -209,42 +162,41 @@ class _PaymentScreenState extends State<PaymentScreen> {
 
   Widget _buildPaymentOption(String title, IconData icon) {
     final isSelected = _selectedPaymentMethod == title;
-    return GestureDetector(
+    return FixoraCard(
       onTap: () {
-        setState(() {
-          _selectedPaymentMethod = title;
-        });
+        HapticFeedback.selectionClick();
+        setState(() => _selectedPaymentMethod = title);
       },
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-        decoration: BoxDecoration(
-          color: isSelected ? const Color(0xFFFF5A00).withValues(alpha: 0.1) : const Color(0xFF151515),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: isSelected ? const Color(0xFFFF5A00) : Colors.white10,
-            width: isSelected ? 2 : 1,
+      isSelected: isSelected,
+      padding: const EdgeInsets.symmetric(
+        horizontal: FixoraSpacing.md,
+        vertical: FixoraSpacing.md,
+      ),
+      borderRadius: FixoraSpacing.radiusMd,
+      child: Row(
+        children: [
+          Icon(
+            icon,
+            color: isSelected
+                ? FixoraColors.primaryAccent
+                : FixoraColors.textSecondary,
           ),
-        ),
-        child: Row(
-          children: [
-            Icon(icon, color: isSelected ? const Color(0xFFFF5A00) : Colors.white70),
-            const SizedBox(width: 16),
-            Expanded(
-              child: Text(
-                title,
-                style: GoogleFonts.outfit(
-                  fontSize: 16,
-                  fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
-                  color: Colors.white,
-                ),
-              ),
+          const SizedBox(width: FixoraSpacing.md),
+          Expanded(
+            child: Text(
+              title,
+              style: FixoraTypography.titleMedium.copyWith(fontSize: 15),
             ),
-            if (isSelected)
-              const Icon(Icons.radio_button_checked_rounded, color: Color(0xFFFF5A00))
-            else
-              const Icon(Icons.radio_button_unchecked_rounded, color: Colors.white30),
-          ],
-        ),
+          ),
+          Icon(
+            isSelected
+                ? Icons.radio_button_checked_rounded
+                : Icons.radio_button_unchecked_rounded,
+            color: isSelected
+                ? FixoraColors.primaryAccent
+                : FixoraColors.textMuted,
+          ),
+        ],
       ),
     );
   }

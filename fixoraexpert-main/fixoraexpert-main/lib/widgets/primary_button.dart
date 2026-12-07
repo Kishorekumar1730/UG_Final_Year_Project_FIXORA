@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
-import '../core/constants/colors.dart';
+import 'package:flutter/services.dart';
+import '../theme/fixora_colors.dart';
+import '../theme/fixora_spacing.dart';
+import '../theme/fixora_typography.dart';
 
-class PrimaryButton extends StatelessWidget {
+class PrimaryButton extends StatefulWidget {
   final String title;
   final VoidCallback? onPress;
   final bool loading;
@@ -22,93 +25,89 @@ class PrimaryButton extends StatelessWidget {
     this.backgroundColor,
     this.textColor,
     this.width,
-    this.height = 52.0,
+    this.height = FixoraSpacing.buttonHeight,
     this.icon,
     this.isSecondary = false,
   });
 
   @override
-  Widget build(BuildContext context) {
-    final isInteractive = !disabled && !loading && onPress != null;
-    final fg =
-        textColor ?? (isSecondary ? AppColors.premiumGold : AppColors.white);
+  State<PrimaryButton> createState() => _PrimaryButtonState();
+}
 
-    if (isSecondary) {
-      return Container(
-        width: width ?? double.infinity,
-        height: height,
-        decoration: BoxDecoration(
-          color: backgroundColor ?? AppColors.primaryDarkTeal,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(
-              color: AppColors.copperGold.withOpacity(0.85), width: 1.5),
-          boxShadow: [
-            BoxShadow(
-              color: AppColors.copperGold.withOpacity(0.12),
-              blurRadius: 10,
-              offset: const Offset(0, 3),
+class _PrimaryButtonState extends State<PrimaryButton> {
+  bool _pressed = false;
+
+  bool get _isInteractive => !widget.disabled && !widget.loading && widget.onPress != null;
+
+  void _handleTap() {
+    if (!_isInteractive) return;
+    HapticFeedback.lightImpact();
+    widget.onPress?.call();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final fg = widget.textColor ??
+        (widget.isSecondary ? FixoraColors.textPrimary : FixoraColors.textOnAccent);
+
+    if (widget.isSecondary) {
+      return GestureDetector(
+        onTapDown: _isInteractive ? (_) => setState(() => _pressed = true) : null,
+        onTapUp: _isInteractive ? (_) => setState(() => _pressed = false) : null,
+        onTapCancel: () => setState(() => _pressed = false),
+        onTap: _handleTap,
+        child: AnimatedScale(
+          scale: _pressed ? 0.985 : 1.0,
+          duration: const Duration(milliseconds: 110),
+          curve: Curves.easeOutCubic,
+          child: Container(
+            width: widget.width ?? double.infinity,
+            height: widget.height,
+            decoration: BoxDecoration(
+              color: widget.backgroundColor ?? FixoraColors.elevatedSurface,
+              borderRadius: BorderRadius.circular(FixoraSpacing.radiusMd),
+              border: Border.all(
+                color: FixoraColors.border,
+                width: 1.0,
+              ),
             ),
-          ],
-        ),
-        child: Material(
-          color: Colors.transparent,
-          child: InkWell(
-            onTap: isInteractive ? onPress : null,
-            borderRadius: BorderRadius.circular(14),
-            child: Center(
-              child: _buildChild(fg),
-            ),
+            child: Center(child: _buildChild(fg)),
           ),
         ),
       );
     }
 
-    // Primary Button with Teal-to-Copper-Gold gradient
-    return Container(
-      width: width ?? double.infinity,
-      height: height,
-      decoration: BoxDecoration(
-        gradient: isInteractive
-            ? (backgroundColor != null
+    // Primary Button matching FIXORA-main electric orange gradient & shadow
+    return GestureDetector(
+      onTapDown: _isInteractive ? (_) => setState(() => _pressed = true) : null,
+      onTapUp: _isInteractive ? (_) => setState(() => _pressed = false) : null,
+      onTapCancel: () => setState(() => _pressed = false),
+      onTap: _handleTap,
+      child: AnimatedScale(
+        scale: _pressed ? 0.985 : 1.0,
+        duration: const Duration(milliseconds: 110),
+        curve: Curves.easeOutCubic,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          width: widget.width ?? double.infinity,
+          height: widget.height,
+          decoration: BoxDecoration(
+            gradient: _isInteractive && widget.backgroundColor == null
+                ? FixoraColors.accentGradient
+                : null,
+            color: !_isInteractive
+                ? FixoraColors.elevatedSurface
+                : widget.backgroundColor,
+            borderRadius: BorderRadius.circular(FixoraSpacing.radiusMd),
+            border: _isInteractive
                 ? null
-                : const LinearGradient(
-                    colors: [AppColors.secondaryTeal, AppColors.copperGold],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ))
-            : null,
-        color: !isInteractive
-            ? AppColors.primaryDarkTeal.withOpacity(0.4)
-            : (backgroundColor ?? AppColors.secondaryTeal),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: isInteractive
-              ? AppColors.copperGold.withOpacity(0.6)
-              : AppColors.borderDark,
-          width: 1.2,
-        ),
-        boxShadow: isInteractive
-            ? [
-                BoxShadow(
-                  color: AppColors.copperGold.withOpacity(0.25),
-                  blurRadius: 12,
-                  offset: const Offset(0, 4),
-                ),
-                BoxShadow(
-                  color: AppColors.secondaryTeal.withOpacity(0.3),
-                  blurRadius: 10,
-                  offset: const Offset(0, 2),
-                ),
-              ]
-            : null,
-      ),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: isInteractive ? onPress : null,
-          borderRadius: BorderRadius.circular(14),
+                : Border.all(color: FixoraColors.border, width: 1),
+            boxShadow: _isInteractive ? FixoraSpacing.primaryButtonShadow : null,
+          ),
           child: Center(
-            child: _buildChild(isInteractive ? fg : fg.withOpacity(0.5)),
+            child: _buildChild(
+              _isInteractive ? fg : FixoraColors.textMuted,
+            ),
           ),
         ),
       ),
@@ -116,35 +115,34 @@ class PrimaryButton extends StatelessWidget {
   }
 
   Widget _buildChild(Color fg) {
-    if (loading) {
+    if (widget.loading) {
       return SizedBox(
-        width: 24,
-        height: 24,
+        width: 22,
+        height: 22,
         child: CircularProgressIndicator(
-          strokeWidth: 2.5,
+          strokeWidth: 2.2,
           valueColor: AlwaysStoppedAnimation<Color>(fg),
         ),
       );
     }
 
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (icon != null) ...[
-          icon!,
-          const SizedBox(width: 8),
-        ],
-        Text(
-          title,
-          style: TextStyle(
-            color: fg,
-            fontSize: 16,
-            fontWeight: FontWeight.w700,
-            letterSpacing: 0.5,
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (widget.icon != null) ...[
+            widget.icon!,
+            const SizedBox(width: FixoraSpacing.xs),
+          ],
+          Text(
+            widget.title,
+            maxLines: 1,
+            style: FixoraTypography.labelLarge.copyWith(color: fg),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }

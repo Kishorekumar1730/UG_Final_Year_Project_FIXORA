@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:flutter_map/flutter_map.dart';
-import 'package:latlong2/latlong.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:latlong2/latlong.dart';
+import '../../theme/fixora_colors.dart';
+import '../../widgets/fixora_buttons.dart';
+import '../../widgets/fixora_common.dart';
 
 class LiveLocationScreen extends StatefulWidget {
   const LiveLocationScreen({super.key});
@@ -23,129 +25,128 @@ class _LiveLocationScreenState extends State<LiveLocationScreen> {
   }
 
   Future<void> _determinePosition() async {
-    bool serviceEnabled;
-    LocationPermission permission;
-
-    serviceEnabled = await Geolocator.isLocationServiceEnabled();
-    if (!serviceEnabled) {
-      // Mocking location if service is disabled for demo
-      setState(() {
-        _currentPosition = const LatLng(25.7617, -80.1918); // Miami
-        _isLoading = false;
-      });
-      return;
-    }
-
-    permission = await Geolocator.checkPermission();
-    if (permission == LocationPermission.denied) {
-      permission = await Geolocator.requestPermission();
-      if (permission == LocationPermission.denied) {
-        // Mocking location if denied for demo
-        setState(() {
-          _currentPosition = const LatLng(25.7617, -80.1918); // Miami
-          _isLoading = false;
-        });
+    try {
+      final serviceEnabled = await Geolocator.isLocationServiceEnabled();
+      if (!serviceEnabled) {
+        if (mounted) {
+          setState(() {
+            _currentPosition = const LatLng(25.7617, -80.1918);
+            _isLoading = false;
+          });
+        }
         return;
       }
-    }
-    
-    if (permission == LocationPermission.deniedForever) {
-      // Mocking location if permanently denied for demo
-      setState(() {
-        _currentPosition = const LatLng(25.7617, -80.1918); // Miami
-        _isLoading = false;
-      });
-      return;
-    } 
 
-    try {
-      Position position = await Geolocator.getCurrentPosition();
-      setState(() {
-        _currentPosition = LatLng(position.latitude, position.longitude);
-        _isLoading = false;
-      });
-    } catch (e) {
-      // Mocking location if getting current position fails
-      setState(() {
-        _currentPosition = const LatLng(25.7617, -80.1918); // Miami
-        _isLoading = false;
-      });
+      var permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+        if (permission == LocationPermission.denied) {
+          if (mounted) {
+            setState(() {
+              _currentPosition = const LatLng(25.7617, -80.1918);
+              _isLoading = false;
+            });
+          }
+          return;
+        }
+      }
+
+      if (permission == LocationPermission.deniedForever) {
+        if (mounted) {
+          setState(() {
+            _currentPosition = const LatLng(25.7617, -80.1918);
+            _isLoading = false;
+          });
+        }
+        return;
+      }
+
+      final position = await Geolocator.getCurrentPosition();
+      if (mounted) {
+        setState(() {
+          _currentPosition = LatLng(position.latitude, position.longitude);
+          _isLoading = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _currentPosition = const LatLng(25.7617, -80.1918);
+          _isLoading = false;
+        });
+      }
     }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF0F0F0F),
-      appBar: AppBar(
-        backgroundColor: const Color(0xFF141414),
-        elevation: 0,
-        title: Text(
-          'Live Tracking',
-          style: GoogleFonts.outfit(
-            color: Colors.white,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
+      backgroundColor: FixoraColors.primaryBackground,
+      appBar: FixoraAppBar(
+        title: 'Live GPS Tracking',
         actions: [
           if (_currentPosition != null)
-            IconButton(
-              icon: const Icon(Icons.my_location, color: Color(0xFFC5A059)),
-              onPressed: () {
-                _mapController.move(_currentPosition!, 15.0);
-              },
+            FixoraIconButton(
+              icon: Icons.my_location_rounded,
+              size: 40,
+              iconSize: 18,
+              iconColor: FixoraColors.primaryAccent,
+              tooltip: 'Re-center map',
+              onPressed: () => _mapController.move(_currentPosition!, 15.0),
             ),
         ],
       ),
       body: _isLoading
-          ? Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const CircularProgressIndicator(color: Color(0xFFC5A059)),
-                  const SizedBox(height: 16),
-                  Text(
-                    'Accessing GPS...',
-                    style: GoogleFonts.outfit(color: Colors.grey[400]),
-                  ),
-                ],
-              ),
-            )
+          ? const FixoraLoadingIndicator(message: 'Accessing GPS telemetry...')
           : FlutterMap(
               mapController: _mapController,
               options: MapOptions(
                 initialCenter: _currentPosition!,
                 initialZoom: 15.0,
+                backgroundColor: FixoraColors.primaryBackground,
               ),
               children: [
-                TileLayer(
-                  urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                  userAgentPackageName: 'com.example.fixora',
+                ColorFiltered(
+                  colorFilter: const ColorFilter.matrix([
+                    -1, 0, 0, 0, 255,
+                    0, -1, 0, 0, 255,
+                    0, 0, -1, 0, 255,
+                    0, 0, 0, 1, 0,
+                  ]),
+                  child: TileLayer(
+                    urlTemplate:
+                        'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                    userAgentPackageName: 'com.example.fixora',
+                  ),
                 ),
                 MarkerLayer(
                   markers: [
                     Marker(
                       point: _currentPosition!,
-                      width: 80,
-                      height: 80,
+                      width: 64,
+                      height: 64,
                       child: Stack(
                         alignment: Alignment.center,
                         children: [
                           Container(
-                            width: 30,
-                            height: 30,
+                            width: 36,
+                            height: 36,
                             decoration: BoxDecoration(
-                              color: const Color(0xFFC5A059).withValues(alpha: 0.3),
+                              color: FixoraColors.primaryAccent
+                                  .withValues(alpha: 0.25),
                               shape: BoxShape.circle,
                             ),
                           ),
                           Container(
-                            width: 15,
-                            height: 15,
+                            width: 16,
+                            height: 16,
                             decoration: BoxDecoration(
-                              color: const Color(0xFFC5A059),
+                              color: FixoraColors.primaryAccent,
                               shape: BoxShape.circle,
-                              border: Border.all(color: Colors.white, width: 2),
+                              border: Border.all(
+                                color: Colors.white,
+                                width: 2,
+                              ),
                             ),
                           ),
                         ],

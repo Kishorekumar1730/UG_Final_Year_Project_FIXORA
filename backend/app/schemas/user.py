@@ -1,5 +1,25 @@
+import re
 from typing import Optional
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+
+def _validate_optional_name(value: Optional[str]) -> Optional[str]:
+    if value is None:
+        return None
+    cleaned = value.strip()
+    if len(cleaned) < 2:
+        raise ValueError("Full name must contain at least 2 non-whitespace characters.")
+    return cleaned
+
+
+def _validate_optional_phone(value: Optional[str]) -> Optional[str]:
+    if value is None:
+        return None
+    cleaned = value.strip()
+    digits = re.sub(r"[^\d]", "", cleaned)
+    if not re.match(r"^\+?[0-9\s\-()]{7,20}$", cleaned) or not (7 <= len(digits) <= 15):
+        raise ValueError("Phone number must contain 7 to 15 digits with valid formatting.")
+    return cleaned
 
 
 class CustomerProfileResponse(BaseModel):
@@ -24,6 +44,26 @@ class CustomerProfileUpdateRequest(BaseModel):
     latitude: Optional[float] = Field(default=None, ge=-90.0, le=90.0)
     longitude: Optional[float] = Field(default=None, ge=-180.0, le=180.0)
     emergency_contact: Optional[str] = Field(default=None, max_length=32)
+
+    @field_validator("full_name")
+    @classmethod
+    def check_full_name(cls, v: Optional[str]) -> Optional[str]:
+        return _validate_optional_name(v)
+
+    @field_validator("phone_number")
+    @classmethod
+    def check_phone(cls, v: Optional[str]) -> Optional[str]:
+        return _validate_optional_phone(v)
+
+    @field_validator("default_address")
+    @classmethod
+    def check_default_address(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return None
+        cleaned = v.strip()
+        if not cleaned:
+            return None
+        return cleaned
 
 
 class ProviderProfileResponse(BaseModel):
@@ -60,11 +100,21 @@ class ProviderProfileUpdateRequest(BaseModel):
     current_longitude: Optional[float] = Field(default=None, ge=-180.0, le=180.0)
     is_online: Optional[bool] = None
 
+    @field_validator("full_name")
+    @classmethod
+    def check_full_name(cls, v: Optional[str]) -> Optional[str]:
+        return _validate_optional_name(v)
+
+    @field_validator("phone_number")
+    @classmethod
+    def check_phone(cls, v: Optional[str]) -> Optional[str]:
+        return _validate_optional_phone(v)
+
 
 class UserResponse(BaseModel):
     """Complete user profile representation including linked sub-profile."""
     id: int
-    email: EmailStr
+    email: str
     phone_number: str
     full_name: str
     role: str

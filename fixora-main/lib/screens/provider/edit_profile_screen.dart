@@ -1,10 +1,15 @@
-import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
-import 'package:image_picker/image_picker.dart';
 import 'dart:io';
-
+import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import '../../providers/app_state.dart';
+import '../../theme/fixora_colors.dart';
+import '../../theme/fixora_spacing.dart';
+import '../../theme/fixora_typography.dart';
+import '../../widgets/fixora_buttons.dart';
+import '../../widgets/fixora_card.dart';
+import '../../widgets/fixora_common.dart';
+import '../../widgets/fixora_input_field.dart';
 
 class EditProfileScreen extends StatefulWidget {
   const EditProfileScreen({super.key});
@@ -29,11 +34,16 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     super.initState();
     final appState = Provider.of<AppState>(context, listen: false);
     final user = appState.currentUserModel;
-    _nameController = TextEditingController(text: user?.fullName ?? "Alex Mercer");
-    _phoneController = TextEditingController(text: user?.phone ?? "+1 (555) 987-6543");
-    _emailController = TextEditingController(text: user?.email ?? "alex.mercer@example.com");
-    _experienceController = TextEditingController(text: "5 Years"); // Assuming experience is not in UserModel yet
-    _bioController = TextEditingController(text: "Certified technician specializing in AC and Auto repair.");
+    _nameController =
+        TextEditingController(text: user?.fullName ?? 'Alex Mercer');
+    _phoneController =
+        TextEditingController(text: user?.phone ?? '+1 (555) 987-6543');
+    _emailController =
+        TextEditingController(text: user?.email ?? 'alex.mercer@example.com');
+    _experienceController = TextEditingController(text: '5 Years');
+    _bioController = TextEditingController(
+      text: 'Certified technician specializing in AC and Auto repair.',
+    );
   }
 
   @override
@@ -48,31 +58,32 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final horizontalPad = FixoraSpacing.horizontalPadding(context);
+
     return Scaffold(
-      backgroundColor: const Color(0xFF0F0F0F),
-      appBar: AppBar(
-        backgroundColor: const Color(0xFF141414),
-        elevation: 0,
-        title: Text(
-          'Edit Profile',
-          style: GoogleFonts.outfit(
-            color: Colors.white,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
+      backgroundColor: FixoraColors.primaryBackground,
+      appBar: FixoraAppBar(
+        title: 'Edit Profile',
         actions: [
-          IconButton(
-            icon: Icon(
-              isEditing ? Icons.check_rounded : Icons.edit_rounded,
-              color: const Color(0xFFC5A059),
-            ),
+          FixoraIconButton(
+            icon: isEditing ? Icons.check_rounded : Icons.edit_rounded,
+            size: 40,
+            iconSize: 18,
+            iconColor: FixoraColors.primaryAccent,
+            tooltip: isEditing ? 'Save profile' : 'Edit profile',
             onPressed: () {
               setState(() {
                 if (isEditing) {
                   ScaffoldMessenger.of(context).showSnackBar(
                     const SnackBar(
-                      content: Text('Profile details updated successfully!'),
-                      backgroundColor: Colors.green,
+                      backgroundColor: FixoraColors.success,
+                      content: Text(
+                        'Profile details updated successfully!',
+                        style: TextStyle(
+                          color: Colors.black,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
                     ),
                   );
                 }
@@ -82,136 +93,157 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
           ),
         ],
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(20.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Center(
-              child: InkWell(
-                onTap: isEditing ? () async {
-                  try {
-                    final XFile? image = await _picker.pickImage(source: ImageSource.gallery);
-                    if (image != null) {
-                      setState(() {
-                        _pickedProfilePhoto = image;
-                      });
-                    }
-                  } catch (e) {
-                    if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Failed to open gallery: $e'), backgroundColor: Colors.red));
-                    }
-                  }
-                } : null,
-                borderRadius: BorderRadius.circular(50),
-                child: Stack(
-                  children: [
-                    Container(
-                      height: 100,
-                      width: 100,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        border: Border.all(color: _pickedProfilePhoto != null ? Colors.green : const Color(0xFFC5A059), width: 2),
-                        image: DecorationImage(
-                          image: _pickedProfilePhoto != null 
-                            ? FileImage(File(_pickedProfilePhoto!.path)) as ImageProvider
-                            : const NetworkImage('https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=300&q=80'),
-                          fit: BoxFit.cover,
-                        ),
-                      ),
-                    ),
-                    if (isEditing)
-                      Positioned(
-                        bottom: 0,
-                        right: 0,
-                        child: Container(
-                          padding: const EdgeInsets.all(6),
-                          decoration: const BoxDecoration(
-                            color: Color(0xFFC5A059),
-                            shape: BoxShape.circle,
+      body: SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          padding: EdgeInsets.fromLTRB(
+            horizontalPad,
+            FixoraSpacing.md,
+            horizontalPad,
+            FixoraSpacing.xl,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
+                child: InkWell(
+                  onTap: isEditing
+                      ? () async {
+                          try {
+                            final image = await _picker.pickImage(
+                              source: ImageSource.gallery,
+                            );
+                            if (image != null && mounted) {
+                              setState(() => _pickedProfilePhoto = image);
+                            }
+                          } catch (e) {
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  backgroundColor: FixoraColors.error,
+                                  content: Text('Failed to open gallery: $e'),
+                                ),
+                              );
+                            }
+                          }
+                        }
+                      : null,
+                  borderRadius: BorderRadius.circular(50),
+                  child: Stack(
+                    children: [
+                      Container(
+                        height: 98,
+                        width: 98,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: FixoraColors.elevatedSurface,
+                          border: Border.all(
+                            color: _pickedProfilePhoto != null
+                                ? FixoraColors.success
+                                : FixoraColors.primaryAccent,
+                            width: 2,
                           ),
-                          child: const Icon(Icons.camera_alt, color: Colors.black, size: 16),
+                        ),
+                        child: ClipOval(
+                          child: _pickedProfilePhoto != null
+                              ? Image.file(
+                                  File(_pickedProfilePhoto!.path),
+                                  fit: BoxFit.cover,
+                                )
+                              : Image.network(
+                                  'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=300&q=80',
+                                  fit: BoxFit.cover,
+                                  errorBuilder: (_, _, _) => const Icon(
+                                    Icons.engineering_rounded,
+                                    color: FixoraColors.primaryAccent,
+                                    size: 42,
+                                  ),
+                                ),
                         ),
                       ),
+                      if (isEditing)
+                        Positioned(
+                          bottom: 0,
+                          right: 0,
+                          child: Container(
+                            padding: const EdgeInsets.all(6),
+                            decoration: const BoxDecoration(
+                              color: FixoraColors.primaryAccent,
+                              shape: BoxShape.circle,
+                            ),
+                            child: const Icon(
+                              Icons.camera_alt_rounded,
+                              color: Colors.white,
+                              size: 15,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: FixoraSpacing.lg),
+              Text('PERSONAL INFORMATION', style: FixoraTypography.eyebrow),
+              const SizedBox(height: FixoraSpacing.sm),
+              FixoraCard(
+                padding: const EdgeInsets.all(FixoraSpacing.md),
+                child: Column(
+                  children: [
+                    FixoraInputField(
+                      controller: _nameController,
+                      label: 'Full Name',
+                      prefixIcon: Icons.person_outline_rounded,
+                      enabled: isEditing,
+                    ),
+                    const SizedBox(height: FixoraSpacing.md),
+                    FixoraInputField(
+                      controller: _phoneController,
+                      label: 'Phone Number',
+                      prefixIcon: Icons.phone_outlined,
+                      keyboardType: TextInputType.phone,
+                      enabled: isEditing,
+                    ),
+                    const SizedBox(height: FixoraSpacing.md),
+                    FixoraInputField(
+                      controller: _emailController,
+                      label: 'Email Address',
+                      prefixIcon: Icons.email_outlined,
+                      keyboardType: TextInputType.emailAddress,
+                      enabled: isEditing,
+                    ),
                   ],
                 ),
               ),
-            ),
-            const SizedBox(height: 32),
-            _buildSectionHeader('Personal Information'),
-            const SizedBox(height: 16),
-            _buildTextField('Full Name', _nameController, Icons.person),
-            const SizedBox(height: 16),
-            _buildTextField('Phone Number', _phoneController, Icons.phone),
-            const SizedBox(height: 16),
-            _buildTextField('Email Address', _emailController, Icons.email),
-            
-            const SizedBox(height: 32),
-            _buildSectionHeader('Professional Background'),
-            const SizedBox(height: 16),
-            _buildTextField('Years of Experience', _experienceController, Icons.work_history),
-            const SizedBox(height: 16),
-            _buildTextField('Short Bio', _bioController, Icons.description, maxLines: 3),
-            
-            const SizedBox(height: 40),
-          ],
+              const SizedBox(height: FixoraSpacing.xl),
+              Text(
+                'PROFESSIONAL BACKGROUND',
+                style: FixoraTypography.eyebrow,
+              ),
+              const SizedBox(height: FixoraSpacing.sm),
+              FixoraCard(
+                padding: const EdgeInsets.all(FixoraSpacing.md),
+                child: Column(
+                  children: [
+                    FixoraInputField(
+                      controller: _experienceController,
+                      label: 'Years of Experience',
+                      prefixIcon: Icons.work_history_outlined,
+                      enabled: isEditing,
+                    ),
+                    const SizedBox(height: FixoraSpacing.md),
+                    FixoraInputField(
+                      controller: _bioController,
+                      label: 'Short Bio',
+                      maxLines: 3,
+                      enabled: isEditing,
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
-    );
-  }
-
-  Widget _buildSectionHeader(String title) {
-    return Text(
-      title.toUpperCase(),
-      style: GoogleFonts.outfit(
-        fontSize: 12,
-        fontWeight: FontWeight.w700,
-        color: const Color(0xFFC5A059),
-        letterSpacing: 1.2,
-      ),
-    );
-  }
-
-  Widget _buildTextField(String label, TextEditingController controller, IconData icon, {int maxLines = 1}) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: GoogleFonts.outfit(
-            fontSize: 11,
-            color: Colors.grey[500],
-            fontWeight: FontWeight.w500,
-          ),
-        ),
-        const SizedBox(height: 8),
-        TextField(
-          controller: controller,
-          enabled: isEditing,
-          maxLines: maxLines,
-          style: GoogleFonts.outfit(
-            color: isEditing ? Colors.white : Colors.grey[300],
-            fontSize: 14,
-          ),
-          decoration: InputDecoration(
-            prefixIcon: maxLines == 1 ? Icon(icon, color: isEditing ? const Color(0xFFC5A059) : Colors.grey[600], size: 18) : null,
-            filled: true,
-            fillColor: const Color(0xFF1A1A1A),
-            disabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(10),
-              borderSide: const BorderSide(color: Colors.white10),
-            ),
-            enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(10),
-              borderSide: const BorderSide(color: Colors.white10),
-            ),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(10),
-              borderSide: const BorderSide(color: Color(0xFFC5A059)),
-            ),
-          ),
-        ),
-      ],
     );
   }
 }

@@ -490,11 +490,11 @@ class AppSettingsScreen extends StatelessWidget {
                   if (context.mounted) {
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(
-                        backgroundColor: const Color(0xFF003B40),
+                        backgroundColor: const Color(0xFF20252A),
                         content: Row(
                           children: [
                             const Icon(Icons.check_circle,
-                                color: Color(0xFFC77A3B)),
+                                color: Color(0xFFFF6B2C)),
                             const SizedBox(width: 8),
                             Expanded(
                               child: Text(

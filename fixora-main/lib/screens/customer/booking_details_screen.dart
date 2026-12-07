@@ -1,409 +1,437 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
+import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../providers/app_state.dart';
+import '../../theme/fixora_colors.dart';
+import '../../theme/fixora_spacing.dart';
+import '../../theme/fixora_typography.dart';
+import '../../utils/page_transitions.dart';
+import '../../widgets/fixora_buttons.dart';
+import '../../widgets/fixora_card.dart';
+import '../../widgets/fixora_common.dart';
+import '../../widgets/fixora_dialogs.dart';
+import '../../widgets/fixora_status_badge.dart';
+import 'live_tracking_screen.dart';
 import 'payment_screen.dart';
 
-class BookingDetailsScreen extends StatelessWidget {
+class BookingDetailsScreen extends StatefulWidget {
   final Booking booking;
 
   const BookingDetailsScreen({super.key, required this.booking});
 
   @override
+  State<BookingDetailsScreen> createState() => _BookingDetailsScreenState();
+}
+
+class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
+  Timer? _pollTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    if (!_isTerminal(widget.booking.status)) {
+      _pollTimer = Timer.periodic(const Duration(seconds: 4), (_) {
+        if (!mounted) return;
+        Provider.of<AppState>(context, listen: false)
+            .refreshBookingById(widget.booking.id);
+      });
+    }
+  }
+
+  bool _isTerminal(BookingStatus st) =>
+      st == BookingStatus.completed || st == BookingStatus.cancelled;
+
+  @override
+  void dispose() {
+    _pollTimer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _contactTechnician(BuildContext context, Booking booking) async {
+    if (booking.providerPhone != null &&
+        booking.status != BookingStatus.findingProvider) {
+      final phoneStr = booking.providerPhone!.replaceAll(RegExp(r'[^\d+]'), '');
+      final uri = Uri.parse('tel:$phoneStr');
+      if (await canLaunchUrl(uri)) {
+        await launchUrl(uri);
+      } else if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not launch phone dialer.')),
+        );
+      }
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('No technician assigned yet.')),
+      );
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    // For simplicity, let's say step 0=Booked, 1=Received, 2=Assigned, 3=On the way, 4=Arrived, 5=In Progress, 6=Completed
-    
+    final appState = Provider.of<AppState>(context);
+    final booking = appState.bookings.cast<Booking?>().firstWhere(
+          (b) => b?.id == widget.booking.id,
+          orElse: () => widget.booking,
+        )!;
+    final horizontalPad = FixoraSpacing.horizontalPadding(context);
+
     int activeStep = 0;
     if (booking.status == BookingStatus.findingProvider) activeStep = 1;
-    if (booking.status == BookingStatus.providerAssigned) activeStep = 3; // Assigned & On the way
+    if (booking.status == BookingStatus.providerAssigned) activeStep = 3;
     if (booking.status == BookingStatus.arrived) activeStep = 4;
     if (booking.status == BookingStatus.inProgress) activeStep = 5;
     if (booking.status == BookingStatus.completed) activeStep = 6;
+    if (booking.status == BookingStatus.cancelled) activeStep = -1;
 
-    Color edgeColor = Colors.redAccent;
-    if (booking.status == BookingStatus.providerAssigned) {
-      edgeColor = Colors.yellowAccent;
-    } else if (booking.status == BookingStatus.arrived || booking.status == BookingStatus.inProgress) {
-      edgeColor = Colors.greenAccent;
-    } else if (booking.status == BookingStatus.completed) {
-      edgeColor = const Color(0xFF00E5FF);
-    }
+    final canPay = booking.status == BookingStatus.completed ||
+        booking.status == BookingStatus.inProgress;
+    final canTrack = booking.status == BookingStatus.providerAssigned ||
+        booking.status == BookingStatus.arrived ||
+        booking.status == BookingStatus.inProgress;
+    final canCancel = booking.status == BookingStatus.findingProvider ||
+        booking.status == BookingStatus.providerAssigned;
 
     return Scaffold(
-      backgroundColor: const Color(0xFF0F0F0F), // Dark premium background
-      appBar: AppBar(
-        backgroundColor: const Color(0xFF141414),
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white70),
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-        title: Text(
-          'BOOKING DETAILS',
-          style: GoogleFonts.outfit(
-            fontSize: 14,
-            fontWeight: FontWeight.w700,
-            letterSpacing: 2,
-            color: Colors.white,
+      backgroundColor: FixoraColors.primaryBackground,
+      appBar: const FixoraAppBar(title: 'Booking Details'),
+      body: SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          padding: EdgeInsets.fromLTRB(
+            horizontalPad,
+            FixoraSpacing.sm,
+            horizontalPad,
+            FixoraSpacing.xl,
           ),
-        ),
-        centerTitle: true,
-      ),
-      body: AnimatedContainer(
-        duration: const Duration(milliseconds: 500),
-        margin: const EdgeInsets.all(8.0),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: edgeColor.withValues(alpha: 0.8), width: 2),
-          boxShadow: [
-            BoxShadow(
-              color: edgeColor.withValues(alpha: 0.15),
-              blurRadius: 30,
-              spreadRadius: 5,
-            ),
-            BoxShadow(
-              color: edgeColor.withValues(alpha: 0.05),
-              blurRadius: 60,
-              spreadRadius: 10,
-            ),
-          ],
-        ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(18),
-          child: SingleChildScrollView(
-            child: Padding(
-              padding: const EdgeInsets.all(20.0),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // Booking Header
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Booking ID: ${booking.id}',
-                            style: GoogleFonts.outfit(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w500,
-                              color: Colors.white70,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Overview Card
+              FixoraCard(
+                gradient: FixoraColors.cardGradient,
+                padding: const EdgeInsets.all(FixoraSpacing.md),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'ID: ${booking.id}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: FixoraTypography.caption.copyWith(
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
-                          const SizedBox(height: 4),
-                          Row(
+                        ),
+                        FixoraStatusBadge.fromBookingStatus(booking.status),
+                      ],
+                    ),
+                    const SizedBox(height: FixoraSpacing.sm),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                'Expected arrival: ',
-                                style: GoogleFonts.outfit(
-                                  fontSize: 12,
-                                  color: const Color(0xFF00E5FF),
-                                  decoration: TextDecoration.underline,
-                                  decorationColor: const Color(0xFF00E5FF),
-                                ),
+                                booking.serviceName,
+                                style: FixoraTypography.titleLarge,
                               ),
+                              const SizedBox(height: 3),
                               Text(
-                                'Technician arriving within 1 hr',
-                                style: GoogleFonts.outfit(
-                                  fontSize: 12,
-                                  color: Colors.grey[500],
-                                ),
+                                '${booking.date} • ${booking.timeSlot}',
+                                style: FixoraTypography.bodySmall,
                               ),
                             ],
                           ),
-                        ],
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-                  const Divider(color: Colors.white12, height: 1),
-                  const SizedBox(height: 24),
-    
-                  // Timeline Stepper
-                  _buildTimelineStep(
-                    title: 'Service Booked',
-                    subtitle: 'Your request has been successfully submitted',
-                    isCompleted: activeStep >= 0,
-                    isActive: activeStep == 0,
-                    isLast: false,
-                    icon: Icons.check_rounded,
-                  ),
-                  _buildTimelineStep(
-                    title: 'Request Received',
-                    subtitle: 'Fixora has received your service request',
-                    isCompleted: activeStep >= 1,
-                    isActive: activeStep == 1,
-                    isLast: false,
-                    icon: Icons.check_rounded,
-                  ),
-                  _buildTimelineStep(
-                    title: 'Technician assigned',
-                    subtitle: 'A technician has been assigned to your request',
-                    isCompleted: activeStep >= 2,
-                    isActive: activeStep == 2,
-                    isLast: false,
-                    icon: Icons.build_rounded, // Tools icon like the screenshot
-                  ),
-                  _buildTimelineStep(
-                    title: 'Technician on the way',
-                    subtitle: 'A technician is traveling to your location',
-                    isCompleted: activeStep >= 3,
-                    isActive: activeStep == 3,
-                    isLast: false,
-                  ),
-                  _buildTimelineStep(
-                    title: 'Technician Arrived',
-                    subtitle: 'A technician has arrived at your location',
-                    isCompleted: activeStep >= 4,
-                    isActive: activeStep == 4,
-                    isLast: false,
-                  ),
-                  _buildTimelineStep(
-                    title: 'Service In Progress',
-                    subtitle: 'A technician is currently fixing the problem',
-                    isCompleted: activeStep >= 5,
-                    isActive: activeStep == 5,
-                    isLast: false,
-                  ),
-                  _buildTimelineStep(
-                    title: 'Service Completed',
-                    subtitle: 'The service has been successfully completed',
-                    isCompleted: activeStep >= 6,
-                    isActive: activeStep == 6,
-                    isLast: true,
-                  ),
-    
-                  const SizedBox(height: 40),
-    
-                  // Technician Profile Card (If Assigned)
-                  if (booking.status != BookingStatus.findingProvider && booking.providerName != null) ...[
-                    Text(
-                      'TECHNICIAN PROFILE',
-                      style: GoogleFonts.outfit(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 2,
-                        color: const Color(0xFFFF5A00),
-                      ),
+                        ),
+                        const SizedBox(width: FixoraSpacing.sm),
+                        Text(
+                          appState.formatPrice(booking.price),
+                          style: FixoraTypography.headlineMedium.copyWith(
+                            color: FixoraColors.primaryAccent,
+                          ),
+                        ),
+                      ],
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: FixoraSpacing.sm),
                     Container(
-                      padding: const EdgeInsets.all(20),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: FixoraSpacing.sm,
+                        vertical: FixoraSpacing.xs,
+                      ),
                       decoration: BoxDecoration(
-                        color: const Color(0xFF151515),
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: const Color(0xFF00E5FF).withValues(alpha: 0.2)),
-                        boxShadow: [
-                          BoxShadow(
-                            color: const Color(0xFF00E5FF).withValues(alpha: 0.05),
-                            blurRadius: 20,
-                            spreadRadius: 2,
+                        color: FixoraColors.accentSoftFill,
+                        borderRadius: BorderRadius.circular(
+                          FixoraSpacing.radiusSm,
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(
+                            Icons.schedule_rounded,
+                            size: 15,
+                            color: FixoraColors.primaryAccent,
+                          ),
+                          const SizedBox(width: FixoraSpacing.xs),
+                          Expanded(
+                            child: Text(
+                              'Expected arrival: Technician arriving within 1 hr',
+                              style: FixoraTypography.caption.copyWith(
+                                color: FixoraColors.textPrimary,
+                              ),
+                            ),
                           ),
                         ],
                       ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: FixoraSpacing.lg),
+
+              // Timeline Card
+              Text('DISPATCH TIMELINE', style: FixoraTypography.eyebrow),
+              const SizedBox(height: FixoraSpacing.sm),
+              FixoraCard(
+                padding: const EdgeInsets.fromLTRB(
+                  FixoraSpacing.md,
+                  FixoraSpacing.md,
+                  FixoraSpacing.md,
+                  FixoraSpacing.xs,
+                ),
+                child: Column(
+                  children: [
+                    _buildTimelineStep(
+                      title: 'Service Booked',
+                      subtitle: 'Your request has been successfully submitted',
+                      isCompleted: activeStep >= 0,
+                      isActive: activeStep == 0,
+                      isLast: false,
+                      icon: Icons.check_rounded,
+                    ),
+                    _buildTimelineStep(
+                      title: 'Request Received',
+                      subtitle: 'Fixora has logged your service request',
+                      isCompleted: activeStep >= 1,
+                      isActive: activeStep == 1,
+                      isLast: false,
+                      icon: Icons.check_rounded,
+                    ),
+                    _buildTimelineStep(
+                      title: 'Technician Assigned',
+                      subtitle: 'A verified specialist has accepted the job',
+                      isCompleted: activeStep >= 2,
+                      isActive: activeStep == 2,
+                      isLast: false,
+                      icon: Icons.build_rounded,
+                    ),
+                    _buildTimelineStep(
+                      title: 'Technician on the way',
+                      subtitle: 'Specialist is traveling to your location',
+                      isCompleted: activeStep >= 3,
+                      isActive: activeStep == 3,
+                      isLast: false,
+                    ),
+                    _buildTimelineStep(
+                      title: 'Technician Arrived',
+                      subtitle: 'Specialist has arrived at your address',
+                      isCompleted: activeStep >= 4,
+                      isActive: activeStep == 4,
+                      isLast: false,
+                    ),
+                    _buildTimelineStep(
+                      title: 'Service In Progress',
+                      subtitle: 'Diagnostics and repairs currently underway',
+                      isCompleted: activeStep >= 5,
+                      isActive: activeStep == 5,
+                      isLast: false,
+                    ),
+                    _buildTimelineStep(
+                      title: 'Service Completed',
+                      subtitle: 'Work verified and closed',
+                      isCompleted: activeStep >= 6,
+                      isActive: activeStep == 6,
+                      isLast: true,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: FixoraSpacing.lg),
+
+              // Technician Profile Card
+              if (booking.status != BookingStatus.findingProvider &&
+                  booking.providerName != null) ...[
+                Text('TECHNICIAN PROFILE', style: FixoraTypography.eyebrow),
+                const SizedBox(height: FixoraSpacing.sm),
+                FixoraCard(
+                  padding: const EdgeInsets.all(FixoraSpacing.md),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
                         children: [
-                          Row(
-                            children: [
-                              Container(
-                                width: 60,
-                                height: 60,
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color: const Color(0xFF00E5FF).withValues(alpha: 0.1),
-                                  border: Border.all(color: const Color(0xFF00E5FF), width: 1.5),
-                                ),
-                                child: const Center(
-                                  child: Icon(Icons.person, color: Color(0xFF00E5FF), size: 30),
-                                ),
+                          Container(
+                            width: 54,
+                            height: 54,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: FixoraColors.accentSoftFill,
+                              border: Border.all(
+                                color: FixoraColors.primaryAccent,
+                                width: 1.5,
                               ),
-                              const SizedBox(width: 16),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
+                            ),
+                            child: const Icon(
+                              Icons.engineering_rounded,
+                              color: FixoraColors.primaryAccent,
+                              size: 26,
+                            ),
+                          ),
+                          const SizedBox(width: FixoraSpacing.md),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  booking.providerName!,
+                                  style: FixoraTypography.titleMedium,
+                                ),
+                                const SizedBox(height: 2),
+                                Row(
                                   children: [
-                                    Text(
-                                      booking.providerName!,
-                                      style: GoogleFonts.outfit(
-                                        fontSize: 18,
-                                        fontWeight: FontWeight.w600,
-                                        color: Colors.white,
+                                    const Icon(
+                                      Icons.verified_rounded,
+                                      color: FixoraColors.primaryAccent,
+                                      size: 14,
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Expanded(
+                                      child: Text(
+                                        'Fixora Certified Partner',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: FixoraTypography.bodySmall,
                                       ),
-                                    ),
-                                    const SizedBox(height: 4),
-                                    Row(
-                                      children: [
-                                        const Icon(Icons.storefront_rounded, color: Colors.white54, size: 14),
-                                        const SizedBox(width: 4),
-                                        Text(
-                                          'Fixora Certified Auto Shop',
-                                          style: GoogleFonts.outfit(
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.w400,
-                                            color: Colors.white70,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                    const SizedBox(height: 6),
-                                    Row(
-                                      children: [
-                                        const Icon(Icons.star_rounded, color: Color(0xFFFF5A00), size: 14),
-                                        const SizedBox(width: 4),
-                                        Text(
-                                          '${booking.providerRating ?? 5.0}  (124 Reviews)',
-                                          style: GoogleFonts.outfit(
-                                            fontSize: 12,
-                                            color: Colors.grey[400],
-                                          ),
-                                        ),
-                                      ],
                                     ),
                                   ],
                                 ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 16),
-                          const Divider(color: Colors.white10),
-                          const SizedBox(height: 12),
-                          Text(
-                            'ABOUT',
-                            style: GoogleFonts.outfit(
-                              fontSize: 10,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: 1.5,
-                              color: Colors.grey[500],
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            'Expert specialist with 8+ years of experience in high-end vehicle repairs and home appliance diagnostics. Fixora Elite Partner.',
-                            style: GoogleFonts.outfit(
-                              fontSize: 12,
-                              color: Colors.grey[300],
-                              height: 1.4,
+                                const SizedBox(height: 4),
+                                Row(
+                                  children: [
+                                    const Icon(
+                                      Icons.star_rounded,
+                                      color: FixoraColors.warning,
+                                      size: 14,
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Expanded(
+                                      child: Text(
+                                        '${booking.providerRating ?? 5.0} (124 Reviews)',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: FixoraTypography.caption,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
                             ),
                           ),
                         ],
                       ),
-                    ),
-                    const SizedBox(height: 40),
-                  ],
-    
-                  // Bottom Buttons
-                  Container(
-                    width: double.infinity,
-                    height: 50,
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(12),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.greenAccent.withValues(alpha: 0.3),
-                          blurRadius: 15,
-                          spreadRadius: 2,
+                      const Padding(
+                        padding: EdgeInsets.symmetric(
+                          vertical: FixoraSpacing.sm,
                         ),
-                      ],
-                    ),
-                    child: ElevatedButton(
-                      onPressed: () async {
-                        if (booking.providerPhone != null && booking.status != BookingStatus.findingProvider) {
-                          // Extract just numbers and + from the phone string
-                          final phoneStr = booking.providerPhone!.replaceAll(RegExp(r'[^\d+]'), '');
-                          final Uri url = Uri.parse('tel:$phoneStr');
-                          if (await canLaunchUrl(url)) {
-                            await launchUrl(url);
-                          } else {
-                            if (context.mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(content: Text('Could not launch phone dialer')),
-                              );
-                            }
-                          }
-                        } else {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text('No technician assigned yet.')),
-                          );
-                        }
-                      },
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF0F3D1F), // Darker green background
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                          side: const BorderSide(color: Colors.greenAccent, width: 1),
-                        ),
+                        child: Divider(),
                       ),
-                      child: Text(
-                        booking.providerPhone != null && booking.status != BookingStatus.findingProvider
-                            ? 'Contact ${booking.providerPhone}'
-                            : 'Contact Technician',
-                        style: GoogleFonts.outfit(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w600,
-                          color: Colors.greenAccent, // Electric green text
-                        ),
+                      Text('SPECIALIST BIO', style: FixoraTypography.eyebrow),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Verified technician experienced in vehicle diagnostics, roadside rescue, and domestic appliance servicing.',
+                        style: FixoraTypography.bodySmall,
                       ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: FixoraSpacing.lg),
+              ],
+
+              // Action Controls
+              if (canTrack) ...[
+                FixoraSecondaryButton(
+                  label: 'Track Live Location',
+                  icon: Icons.my_location_rounded,
+                  accentColor: FixoraColors.primaryAccent,
+                  onPressed: () => Navigator.of(context).push(
+                    SmoothPageRoute(
+                      page: LiveTrackingScreen(booking: booking),
                     ),
                   ),
-                  const SizedBox(height: 16),
-                  Container(
-                    width: double.infinity,
-                    height: 50,
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(12),
-                      boxShadow: [
-                        BoxShadow(
-                          color: const Color(0xFF00E5FF).withValues(alpha: 0.3),
-                          blurRadius: 15,
-                          spreadRadius: 2,
-                        ),
-                      ],
-                    ),
-                    child: ElevatedButton(
-                      onPressed: () {
-                        if (booking.status == BookingStatus.completed || booking.status == BookingStatus.inProgress) {
-                          Navigator.of(context).push(
-                            MaterialPageRoute(builder: (context) => PaymentScreen(booking: booking)),
-                          );
-                        } else {
-                          // Pop to home (Bookings tab or Home tab)
-                          Navigator.of(context).popUntil((route) => route.isFirst);
-                        }
-                      },
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: (booking.status == BookingStatus.completed || booking.status == BookingStatus.inProgress) 
-                            ? const Color(0xFFFF5A00) 
-                            : const Color(0xFF0F2537),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                          side: BorderSide(
-                            color: (booking.status == BookingStatus.completed || booking.status == BookingStatus.inProgress)
-                                ? const Color(0xFFFF5A00)
-                                : const Color(0xFF00E5FF),
-                            width: 1,
-                          ),
-                        ),
-                      ),
-                      child: Text(
-                        (booking.status == BookingStatus.completed || booking.status == BookingStatus.inProgress)
-                            ? 'Proceed to Payment'
-                            : 'Go to home',
-                        style: GoogleFonts.outfit(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w600,
-                          color: (booking.status == BookingStatus.completed || booking.status == BookingStatus.inProgress)
-                              ? Colors.white
-                              : const Color(0xFF00E5FF),
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 20),
-                ],
+                ),
+                const SizedBox(height: FixoraSpacing.sm),
+              ],
+              FixoraSecondaryButton(
+                label: booking.providerPhone != null &&
+                        booking.status != BookingStatus.findingProvider
+                    ? 'Contact ${booking.providerPhone}'
+                    : 'Contact Technician',
+                icon: Icons.phone_in_talk_rounded,
+                accentColor: FixoraColors.success,
+                onPressed: () => _contactTechnician(context, booking),
               ),
-            ),
+              if (canCancel) ...[
+                const SizedBox(height: FixoraSpacing.sm),
+                FixoraSecondaryButton(
+                  label: 'Cancel Booking',
+                  icon: Icons.cancel_outlined,
+                  accentColor: FixoraColors.error,
+                  onPressed: () async {
+                    final confirmed = await FixoraDialog.showConfirm(
+                      context: context,
+                      title: 'Cancel Booking?',
+                      message: 'Cancel ${booking.serviceName} (${booking.id})?',
+                      confirmLabel: 'Cancel Booking',
+                      cancelLabel: 'Keep',
+                      icon: Icons.warning_amber_rounded,
+                      isDestructive: true,
+                    );
+                    if (confirmed == true) {
+                      final ok = await appState.cancelBookingOnBackend(booking.id);
+                      if (context.mounted && !ok) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            backgroundColor: FixoraColors.error,
+                            content: Text('Could not cancel booking on server.'),
+                          ),
+                        );
+                      }
+                    }
+                  },
+                ),
+              ],
+              const SizedBox(height: FixoraSpacing.sm),
+              FixoraPrimaryButton(
+                label: canPay ? 'Proceed to Payment' : 'Back to Home',
+                icon: canPay ? Icons.payment_rounded : Icons.home_rounded,
+                onPressed: () {
+                  if (canPay) {
+                    Navigator.of(context).push(
+                      SmoothPageRoute(
+                        page: PaymentScreen(booking: booking),
+                      ),
+                    );
+                  } else {
+                    Navigator.of(context).popUntil((route) => route.isFirst);
+                  }
+                },
+              ),
+            ],
           ),
         ),
       ),
@@ -418,91 +446,76 @@ class BookingDetailsScreen extends StatelessWidget {
     required bool isLast,
     IconData? icon,
   }) {
-    // Custom logic to match the screenshot:
-    // Completed: White Circle with Tick (or solid white)
-    // Active: Blue/Purple circle with Tools icon (or whatever is passed)
-    // Inactive: Small grey dot
-    
-    Color dotColor = Colors.white;
-    if (isActive) dotColor = const Color(0xFF4A5568); // Dark greyish blue from screenshot
-    if (!isCompleted && !isActive) dotColor = Colors.grey[800]!;
-
-    Widget marker;
-    if (isActive && icon != null) {
-      marker = Container(
-        width: 28,
-        height: 28,
-        decoration: BoxDecoration(
-          color: dotColor,
-          shape: BoxShape.circle,
-        ),
-        child: Icon(icon, color: Colors.white, size: 16),
-      );
+    final Color markerColor;
+    if (isActive) {
+      markerColor = FixoraColors.primaryAccent;
     } else if (isCompleted) {
-      marker = Container(
-        width: 24,
-        height: 24,
-        decoration: BoxDecoration(
-          color: Colors.white,
-          shape: BoxShape.circle,
-          border: Border.all(color: Colors.black, width: 2), // to give it a little space
-        ),
-        child: const Icon(Icons.check, color: Colors.black, size: 16),
-      );
+      markerColor = FixoraColors.success;
     } else {
-      marker = Container(
-        width: 12,
-        height: 12,
-        decoration: BoxDecoration(
-          color: dotColor,
-          shape: BoxShape.circle,
-        ),
-      );
+      markerColor = FixoraColors.border;
     }
 
     return IntrinsicHeight(
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Timeline line & marker
           SizedBox(
-            width: 40,
+            width: 34,
             child: Column(
               children: [
-                marker,
+                Container(
+                  width: isActive ? 26 : 22,
+                  height: isActive ? 26 : 22,
+                  decoration: BoxDecoration(
+                    color: (isActive || isCompleted)
+                        ? markerColor
+                        : FixoraColors.elevatedSurface,
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: markerColor,
+                      width: 1.5,
+                    ),
+                  ),
+                  child: (isActive || isCompleted)
+                      ? Icon(
+                          isActive && icon != null
+                              ? icon
+                              : Icons.check_rounded,
+                          size: 13,
+                          color: isActive ? Colors.white : Colors.black,
+                        )
+                      : null,
+                ),
                 if (!isLast)
                   Expanded(
                     child: Container(
                       width: 2,
-                      color: isCompleted ? Colors.white : Colors.grey[800],
+                      color: isCompleted
+                          ? FixoraColors.success.withValues(alpha: 0.45)
+                          : FixoraColors.borderSubtle,
                     ),
                   ),
               ],
             ),
           ),
-          // Content
+          const SizedBox(width: FixoraSpacing.sm),
           Expanded(
             child: Padding(
-              padding: const EdgeInsets.only(bottom: 30.0), // Spacing between steps
+              padding: const EdgeInsets.only(bottom: FixoraSpacing.md),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
                     title,
-                    style: GoogleFonts.outfit(
-                      fontSize: 16,
-                      fontWeight: isActive || isCompleted ? FontWeight.w500 : FontWeight.w400,
-                      color: isActive || isCompleted ? Colors.white : Colors.grey[500],
+                    style: FixoraTypography.labelLarge.copyWith(
+                      fontSize: 14.5,
+                      color: (isActive || isCompleted)
+                          ? FixoraColors.textPrimary
+                          : FixoraColors.textMuted,
                     ),
                   ),
-                  const SizedBox(height: 4),
-                  Text(
-                    subtitle,
-                    style: GoogleFonts.outfit(
-                      fontSize: 12,
-                      color: Colors.grey[600],
-                    ),
-                  ),
+                  const SizedBox(height: 2),
+                  Text(subtitle, style: FixoraTypography.caption),
                 ],
               ),
             ),
@@ -512,4 +525,3 @@ class BookingDetailsScreen extends StatelessWidget {
     );
   }
 }
-

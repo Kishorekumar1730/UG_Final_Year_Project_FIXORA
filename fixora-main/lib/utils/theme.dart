@@ -1,13 +1,15 @@
 import 'package:flutter/material.dart';
+import '../theme/fixora_colors.dart';
 
+/// Legacy compatibility palette mapping directly to [FixoraColors].
 class AppColors {
-  // Silver Orange accent color
-  static const Color accent = Color(0xFFFF9E5E);
-  static const Color background = Color(0xFF0F0F0F);
-  
-  // Silver Marketplace Colors
-  static const Color silverPrimary = Color(0xFFC0C0C0);
-  static const Color silverBackground = Color(0xFF1E1E24);
-  static const Color silverSurface = Color(0xFF2A2A35);
-  static const Color ambientNeon = Color(0xFF00A2FF); // Electric Blue/Silver ambient glow
+  static const Color background = FixoraColors.primaryBackground;
+  static const Color silverBackground = FixoraColors.secondaryBackground;
+  static const Color surface = FixoraColors.cardBackground;
+  static const Color accent = FixoraColors.primaryAccent;
+  static const Color deepOrange = FixoraColors.accentDark;
+  static const Color textPrimary = FixoraColors.textPrimary;
+  static const Color textSecondary = FixoraColors.textSecondary;
+  static const Color accentBorder = FixoraColors.borderAccent;
+  static const Color ambientNeon = FixoraColors.primaryAccent;
 }

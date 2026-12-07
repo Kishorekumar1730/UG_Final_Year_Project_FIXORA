@@ -88,8 +88,10 @@ class _CompletedJobsScreenState extends State<CompletedJobsScreen> {
             r.isAccepted || r.isEnRoute || r.isArrived || r.isServiceStarted;
         if (!matchesStatus) return false;
         if (tech == null) return true;
-        // Match assigned technician ID
+        final profileId = tech.serviceArea['providerProfileId']?.toString();
+        // Match assigned technician ID or backend provider_profile_id
         return r.acceptedBy == tech.id ||
+            (profileId != null && r.acceptedBy == profileId) ||
             r.acceptedBy == null ||
             r.acceptedBy == '';
       }).toList();
@@ -411,7 +413,7 @@ class _CompletedJobsScreenState extends State<CompletedJobsScreen> {
                   Row(
                     children: [
                       const Icon(Icons.star,
-                          color: Color(0xFFF2B66D), size: 12),
+                          color: Color(0xFFF5B942), size: 12),
                       const SizedBox(width: 2),
                       Text('${job.rating}',
                           style: TextStyle(

@@ -24,17 +24,29 @@ class CompletedJobModel {
   });
 
   factory CompletedJobModel.fromJson(Map<String, dynamic> json) {
+    final rawAmt = json['amountEarned'] ?? json['final_price'] ?? json['estimated_price'] ?? 0;
+    final int earned = rawAmt is num
+        ? rawAmt.round()
+        : (double.tryParse(rawAmt.toString())?.round() ?? 0);
+    final rawAddr = (json['address'] ?? json['pickup_address'] ?? '').toString();
+    final rawLoc = (json['location'] ?? (rawAddr.isNotEmpty ? rawAddr.split(',').first : '')).toString();
+    final rawCompleted = (json['completedAt'] ?? json['updated_at'] ?? json['created_at'] ?? '').toString();
+    final todayPrefix = DateTime.now().toIso8601String().substring(0, 10);
+    final bool todayFlag = json['isToday'] is bool
+        ? json['isToday'] as bool
+        : (rawCompleted.startsWith(todayPrefix));
+
     return CompletedJobModel(
-      id: json['id'] ?? '',
-      title: json['title'] ?? '',
-      category: json['category'] ?? '',
-      customerName: json['customerName'] ?? '',
-      location: json['location'] ?? '',
-      address: json['address'] ?? '',
-      amountEarned: json['amountEarned'] ?? 0,
+      id: (json['booking_reference'] ?? json['id'] ?? '').toString(),
+      title: (json['service_name'] ?? json['title'] ?? 'Service Job').toString(),
+      category: (json['category_name'] ?? json['category'] ?? 'General').toString(),
+      customerName: (json['customer_name'] ?? json['customerName'] ?? 'Customer').toString(),
+      location: rawLoc,
+      address: rawAddr,
+      amountEarned: earned,
       rating: (json['rating'] as num?)?.toDouble() ?? 5.0,
-      isToday: json['isToday'] ?? false,
-      completedAt: json['completedAt'] ?? '',
+      isToday: todayFlag,
+      completedAt: rawCompleted,
     );
   }
 

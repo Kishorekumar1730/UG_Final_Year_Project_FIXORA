@@ -1,8 +1,14 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../../providers/app_state.dart';
+import '../../services/api_service.dart';
+import '../../theme/fixora_colors.dart';
+import '../../theme/fixora_spacing.dart';
+import '../../theme/fixora_typography.dart';
+import '../../utils/page_transitions.dart';
+import '../../widgets/fixora_buttons.dart';
+import '../../widgets/fixora_status_badge.dart';
 import 'booking_details_screen.dart';
 
 class SearchingTechnicianScreen extends StatefulWidget {
@@ -11,11 +17,20 @@ class SearchingTechnicianScreen extends StatefulWidget {
   const SearchingTechnicianScreen({super.key, required this.bookingId});
 
   @override
-  State<SearchingTechnicianScreen> createState() => _SearchingTechnicianScreenState();
+  State<SearchingTechnicianScreen> createState() =>
+      _SearchingTechnicianScreenState();
 }
 
-class _SearchingTechnicianScreenState extends State<SearchingTechnicianScreen> with SingleTickerProviderStateMixin {
+class _SearchingTechnicianScreenState extends State<SearchingTechnicianScreen>
+    with SingleTickerProviderStateMixin {
   late AnimationController _radarController;
+  Timer? _navTimer;
+  bool _noProvidersFound = false;
+  bool _isWorking = true;
+  String _badgeLabel = 'AI DISPATCH ENGINE';
+  String _headline = 'Matching Nearest Technician';
+  String _subheadline =
+      'Running AI/ML eligibility, skill & geofence matching against live FIXORA providers.';
 
   @override
   void initState() {
@@ -25,184 +40,254 @@ class _SearchingTechnicianScreenState extends State<SearchingTechnicianScreen> w
       duration: const Duration(seconds: 2),
     )..repeat();
 
-    _simulateTechnicianFound();
+    _runRealMatchingAndDispatch();
   }
 
-  Future<void> _simulateTechnicianFound() async {
-    // Wait for 3 seconds simulating the search
-    await Future.delayed(const Duration(seconds: 4));
-    
+  Future<void> _runRealMatchingAndDispatch() async {
     if (!mounted) return;
-    
-    final appState = Provider.of<AppState>(context, listen: false);
-    
-    // Simulate technician accepting the request
-    appState.acceptBooking(widget.bookingId);
-    
-    // Get the updated booking
-    final updatedBooking = appState.bookings.firstWhere((b) => b.id == widget.bookingId);
+    setState(() {
+      _isWorking = true;
+      _noProvidersFound = false;
+      _badgeLabel = 'AI DISPATCH ENGINE';
+      _headline = 'Matching Nearest Technician';
+      _subheadline =
+          'Running AI/ML eligibility, skill & geofence matching against live FIXORA providers.';
+    });
+    if (!_radarController.isAnimating) {
+      _radarController.repeat();
+    }
 
-    // Navigate to the detailed timeline / profile screen
-    Navigator.of(context).pushReplacement(
-      MaterialPageRoute(
-        builder: (context) => BookingDetailsScreen(booking: updatedBooking),
-      ),
+    final appState = Provider.of<AppState>(context, listen: false);
+    final api = ApiService();
+    final token = await api.getToken();
+
+    // If unauthenticated (e.g. headless widget test), show clean fallback after short delay
+    if (token == null || token.isEmpty) {
+      _navTimer?.cancel();
+      _navTimer = Timer(const Duration(seconds: 2), () {
+        if (!mounted) return;
+        _radarController.stop();
+        setState(() {
+          _isWorking = false;
+          _noProvidersFound = true;
+          _badgeLabel = 'OFFLINE TEST MODE';
+          _headline = 'Waiting for Authentication';
+          _subheadline = 'Sign in with a customer account to query live AI/ML matching.';
+        });
+      });
+      return;
+    }
+
+    final matchRes = await api.matchBookingWithProviders(widget.bookingId);
+    if (!mounted) return;
+
+    final data = matchRes?['data'] as Map<String, dynamic>?;
+    final candidates = (data?['candidates'] as List?) ?? [];
+
+    if (candidates.isEmpty) {
+      _radarController.stop();
+      setState(() {
+        _isWorking = false;
+        _noProvidersFound = true;
+        _badgeLabel = 'NO CANDIDATES FOUND';
+        _headline = 'No Eligible Providers Nearby';
+        _subheadline =
+            'No online, verified technicians with matching skills were found inside the search radius. Your booking stays open in Requested state.';
+      });
+      await appState.refreshBookingById(widget.bookingId);
+      return;
+    }
+
+    final top = candidates.first as Map<String, dynamic>;
+    final topProviderId = top['provider_profile_id'] as int;
+    final topName = (top['business_name'] as String?) ??
+        (top['full_name'] as String?) ??
+        'Verified Specialist';
+    final topScore = (top['match_percentage'] as String?) ?? '';
+
+    setState(() {
+      _badgeLabel = 'TOP MATCH FOUND ($topScore)';
+      _headline = 'Dispatching $topName';
+      _subheadline =
+          'Sending exclusive booking offer (${top['distance_km']} km away, ETA ~${top['estimated_arrival_minutes']} mins).';
+    });
+
+    await api.dispatchMatchedProvider(
+      widget.bookingId,
+      providerId: topProviderId,
     );
+    final refreshed = await appState.refreshBookingById(widget.bookingId);
+
+    if (!mounted) return;
+    _radarController.stop();
+    setState(() => _isWorking = false);
+
+    final targetBooking = refreshed ??
+        appState.bookings.cast<Booking?>().firstWhere(
+              (b) => b?.id == widget.bookingId,
+              orElse: () => null,
+            );
+    if (targetBooking != null) {
+      _navTimer?.cancel();
+      _navTimer = Timer(const Duration(milliseconds: 900), () {
+        if (!mounted) return;
+        Navigator.of(context).pushReplacement(
+          SmoothPageRoute(
+            page: BookingDetailsScreen(booking: targetBooking),
+          ),
+        );
+      });
+    }
   }
 
   @override
   void dispose() {
+    _navTimer?.cancel();
     _radarController.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    final horizontalPad = FixoraSpacing.horizontalPadding(context);
+
     return Scaffold(
-      backgroundColor: const Color(0xFF0F0F0F),
+      backgroundColor: FixoraColors.primaryBackground,
       body: Stack(
         children: [
-          // Mock Map Background
           Positioned.fill(
-            child: CustomPaint(
-              painter: _MockMapPainter(),
-            ),
+            child: CustomPaint(painter: _SearchGridPainter()),
           ),
-          
-          // Radar Animation
           Center(
             child: RotationTransition(
               turns: _radarController,
               child: Container(
-                width: 300,
-                height: 300,
+                width: 268,
+                height: 268,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   gradient: SweepGradient(
-                    center: FractionalOffset.center,
                     colors: [
-                      const Color(0xFFFF5A00).withValues(alpha: 0.0),
-                      const Color(0xFFFF5A00).withValues(alpha: 0.1),
-                      const Color(0xFFFF5A00).withValues(alpha: 0.6),
-                      const Color(0xFFFF5A00).withValues(alpha: 0.0),
+                      FixoraColors.primaryAccent.withValues(alpha: 0.0),
+                      FixoraColors.primaryAccent.withValues(alpha: 0.14),
+                      FixoraColors.primaryAccent.withValues(alpha: 0.58),
+                      FixoraColors.primaryAccent.withValues(alpha: 0.0),
                     ],
-                    stops: const [0.0, 0.5, 0.9, 1.0],
+                    stops: const [0.0, 0.55, 0.92, 1.0],
                   ),
                 ),
               ),
             ),
           ),
-          
-          // Center Icon
           Center(
             child: Container(
-              width: 70,
-              height: 70,
+              width: 68,
+              height: 68,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: const Color(0xFFFF5A00),
-                boxShadow: [
-                  BoxShadow(
-                    color: const Color(0xFFFF5A00).withValues(alpha: 0.5),
-                    blurRadius: 25,
-                    spreadRadius: 8,
-                  ),
-                ],
-                border: Border.all(color: Colors.white24, width: 2),
+                color: FixoraColors.cardBackground,
+                border: Border.all(
+                  color: FixoraColors.primaryAccent,
+                  width: 2,
+                ),
+                boxShadow: FixoraSpacing.primaryButtonShadow,
               ),
               child: const Icon(
-                Icons.radar_rounded,
-                color: Colors.black,
-                size: 36,
+                Icons.engineering_rounded,
+                color: FixoraColors.primaryAccent,
+                size: 30,
               ),
             ),
           ),
-
-          // Top Header Area
           Positioned(
-            top: MediaQuery.of(context).padding.top + 20,
-            left: 20,
-            right: 20,
-            child: Row(
-              children: [
-                GestureDetector(
-                  onTap: () => Navigator.pop(context), // Go back to home if user cancels early
-                  child: Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: Colors.black.withValues(alpha: 0.5),
-                      shape: BoxShape.circle,
-                      border: Border.all(color: Colors.white24),
-                    ),
-                    child: const Icon(Icons.close_rounded, color: Colors.white, size: 20),
-                  ),
-                ),
-                const Spacer(),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF1A1A1A),
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: const Color(0xFFFF5A00).withValues(alpha: 0.3)),
-                  ),
-                  child: Text(
-                    'REQUEST SENT',
-                    style: GoogleFonts.outfit(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      color: const Color(0xFFFF5A00),
-                      letterSpacing: 1,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-
-          // Bottom Info Card
-          Positioned(
-            bottom: 40,
-            left: 20,
-            right: 20,
+            left: 0,
+            right: 0,
+            bottom: 0,
             child: Container(
-              padding: const EdgeInsets.all(32),
-              decoration: BoxDecoration(
-                color: const Color(0xFF141414),
-                borderRadius: BorderRadius.circular(24),
-                border: Border.all(color: Colors.white12),
-                boxShadow: [
-                  BoxShadow(color: Colors.black.withValues(alpha: 0.5), blurRadius: 20, offset: const Offset(0, 10)),
-                ],
+              padding: EdgeInsets.fromLTRB(
+                horizontalPad,
+                FixoraSpacing.lg,
+                horizontalPad,
+                FixoraSpacing.lg,
               ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const CircularProgressIndicator(
-                    color: Color(0xFFFF5A00),
-                    strokeWidth: 3,
-                  ),
-                  const SizedBox(height: 24),
-                  Text(
-                    'Contacting Specialists...',
-                    textAlign: TextAlign.center,
-                    style: GoogleFonts.outfit(
-                      fontSize: 22,
-                      fontWeight: FontWeight.w700,
-                      color: Colors.white,
+              decoration: const BoxDecoration(
+                color: FixoraColors.secondaryBackground,
+                borderRadius: BorderRadius.vertical(
+                  top: Radius.circular(FixoraSpacing.radiusXl),
+                ),
+                border: Border(
+                  top: BorderSide(color: FixoraColors.border),
+                ),
+              ),
+              child: SafeArea(
+                top: false,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Center(
+                      child: FixoraStatusBadge(
+                        label: _badgeLabel,
+                        tone: _noProvidersFound
+                            ? FixoraBadgeTone.warning
+                            : FixoraBadgeTone.accent,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    'We are matching your service request with the best premium technicians nearby. Please hold on.',
-                    textAlign: TextAlign.center,
-                    style: GoogleFonts.outfit(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w300,
-                      color: Colors.grey[400],
-                      height: 1.5,
+                    const SizedBox(height: FixoraSpacing.sm),
+                    Text(
+                      _headline,
+                      textAlign: TextAlign.center,
+                      style: FixoraTypography.headlineMedium,
                     ),
-                  ),
-                ],
+                    const SizedBox(height: 6),
+                    Text(
+                      _subheadline,
+                      textAlign: TextAlign.center,
+                      style: FixoraTypography.bodySmall,
+                    ),
+                    const SizedBox(height: FixoraSpacing.md),
+                    if (_isWorking)
+                      const LinearProgressIndicator(
+                        minHeight: 3,
+                        backgroundColor: FixoraColors.elevatedSurface,
+                        color: FixoraColors.primaryAccent,
+                      )
+                    else ...[
+                      FixoraPrimaryButton(
+                        label: _noProvidersFound ? 'Retry Matching' : 'View Booking Status',
+                        icon: _noProvidersFound
+                            ? Icons.refresh_rounded
+                            : Icons.receipt_long_rounded,
+                        onPressed: () {
+                          if (_noProvidersFound) {
+                            _runRealMatchingAndDispatch();
+                          } else {
+                            final appState = Provider.of<AppState>(context, listen: false);
+                            final match = appState.bookings.cast<Booking?>().firstWhere(
+                                  (b) => b?.id == widget.bookingId,
+                                  orElse: () => null,
+                                );
+                            if (match != null) {
+                              Navigator.of(context).pushReplacement(
+                                SmoothPageRoute(
+                                  page: BookingDetailsScreen(booking: match),
+                                ),
+                              );
+                            } else {
+                              Navigator.of(context).pop();
+                            }
+                          }
+                        },
+                      ),
+                    ],
+                    const SizedBox(height: FixoraSpacing.md),
+                    FixoraSecondaryButton(
+                      label: _noProvidersFound ? 'Keep Request & Go Back' : 'Go Back',
+                      height: FixoraSpacing.compactButtonHeight,
+                      onPressed: () => Navigator.of(context).pop(),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -212,20 +297,30 @@ class _SearchingTechnicianScreenState extends State<SearchingTechnicianScreen> w
   }
 }
 
-// Reusing the Mock Map Background from live_tracking_screen
-class _MockMapPainter extends CustomPainter {
+class _SearchGridPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = Colors.white.withValues(alpha: 0.03)
-      ..strokeWidth = 1;
+    final gridPaint = Paint()
+      ..color = FixoraColors.borderSubtle
+      ..strokeWidth = 1.0;
 
-    for (double i = 0; i < size.width; i += 40) {
-      canvas.drawLine(Offset(i, 0), Offset(i, size.height), paint);
+    const spacing = 48.0;
+    for (double x = 0; x < size.width; x += spacing) {
+      canvas.drawLine(Offset(x, 0), Offset(x, size.height), gridPaint);
     }
-    for (double i = 0; i < size.height; i += 40) {
-      canvas.drawLine(Offset(0, i), Offset(size.width, i), paint);
+    for (double y = 0; y < size.height; y += spacing) {
+      canvas.drawLine(Offset(0, y), Offset(size.width, y), gridPaint);
     }
+
+    final center = Offset(size.width / 2, size.height / 2);
+    final ringPaint = Paint()
+      ..color = FixoraColors.border.withValues(alpha: 0.6)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.0;
+
+    canvas.drawCircle(center, 70, ringPaint);
+    canvas.drawCircle(center, 130, ringPaint);
+    canvas.drawCircle(center, 190, ringPaint);
   }
 
   @override

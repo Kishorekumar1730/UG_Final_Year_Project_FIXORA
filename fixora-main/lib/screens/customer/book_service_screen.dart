@@ -1,11 +1,18 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
+import 'package:flutter/services.dart';
+import 'package:geocoding/geocoding.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:provider/provider.dart';
 import '../../providers/app_state.dart';
-import '../../widgets/neumorphic_button.dart';
+import '../../theme/fixora_colors.dart';
+import '../../theme/fixora_spacing.dart';
+import '../../theme/fixora_typography.dart';
+import '../../utils/page_transitions.dart';
+import '../../widgets/fixora_buttons.dart';
+import '../../widgets/fixora_card.dart';
+import '../../widgets/fixora_common.dart';
+import '../../widgets/fixora_input_field.dart';
 import 'searching_technician_screen.dart';
-import 'package:geolocator/geolocator.dart';
-import 'package:geocoding/geocoding.dart';
 
 class BookServiceScreen extends StatefulWidget {
   final ServiceCategory category;
@@ -21,23 +28,28 @@ class BookServiceScreen extends StatefulWidget {
 
 class _BookServiceScreenState extends State<BookServiceScreen> {
   ServiceItem? _selectedItem;
-  final _addressController = TextEditingController(text: '1000 Richmond Way, Beverly Hills, CA');
-  String _selectedDate = 'Tomorrow, May 30';
+  late TextEditingController _addressController;
+  late String _selectedDate;
   String _selectedSlot = '10:00 AM - 12:00 PM';
+  String _selectedLocation = 'Anna Nagar, Chennai';
+  double? _pickedLat;
+  double? _pickedLng;
 
-  String _selectedLocation = 'Beverly Hills, CA';
   final Map<String, double> _locationFees = {
-    'Beverly Hills, CA': 10.0,
-    'Los Angeles, CA': 25.0,
-    'Santa Monica, CA': 40.0,
-    'Pasadena, CA': 30.0,
+    'Anna Nagar, Chennai': 20.0,
+    'T. Nagar, Chennai': 25.0,
+    'Adyar, Chennai': 30.0,
+    'Velachery, Chennai': 35.0,
   };
-  final List<String> _dateOptions = [
-    'Today, May 29',
-    'Tomorrow, May 30',
-    'Sunday, May 31',
-    'Monday, Jun 01',
-  ];
+
+  final Map<String, ({double lat, double lng})> _zoneCoords = const {
+    'Anna Nagar, Chennai': (lat: 13.0850, lng: 80.2101),
+    'T. Nagar, Chennai': (lat: 13.0418, lng: 80.2341),
+    'Adyar, Chennai': (lat: 13.0012, lng: 80.2565),
+    'Velachery, Chennai': (lat: 12.9756, lng: 80.2207),
+  };
+
+  late List<String> _dateOptions;
 
   final List<String> _slots = [
     '08:00 AM - 10:00 AM',
@@ -48,70 +60,32 @@ class _BookServiceScreenState extends State<BookServiceScreen> {
   ];
 
   bool _isLoadingLocation = false;
+  bool _isBooking = false;
 
-  Future<void> _fetchLiveLocation() async {
-    setState(() {
-      _isLoadingLocation = true;
-    });
-
-    try {
-      bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
-      if (!serviceEnabled) {
-        throw Exception('Location services are disabled.');
-      }
-
-      LocationPermission permission = await Geolocator.checkPermission();
-      if (permission == LocationPermission.denied) {
-        permission = await Geolocator.requestPermission();
-        if (permission == LocationPermission.denied) {
-          throw Exception('Location permissions are denied');
-        }
-      }
-      
-      if (permission == LocationPermission.deniedForever) {
-        throw Exception('Location permissions are permanently denied, we cannot request permissions.');
-      }
-
-      Position position = await Geolocator.getCurrentPosition(locationSettings: const LocationSettings(accuracy: LocationAccuracy.high));
-      List<Placemark> placemarks = await placemarkFromCoordinates(position.latitude, position.longitude);
-
-      if (placemarks.isNotEmpty) {
-        Placemark place = placemarks.first;
-        String newCity = place.locality ?? place.subAdministrativeArea ?? 'Unknown City';
-        String state = place.administrativeArea ?? '';
-        String fullAddress = '${place.street}, $newCity, $state';
-        
-        // Check if city is in our fees list
-        String locationKey = state.isNotEmpty ? '$newCity, $state' : newCity;
-        if (!_locationFees.containsKey(locationKey)) {
-          // If not found, add it with a default $20 fee
-          _locationFees[locationKey] = 20.0;
-        }
-
-        setState(() {
-          _selectedLocation = locationKey;
-          _addressController.text = fullAddress;
-        });
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to get location: $e')),
-        );
-      }
-    } finally {
-      if (mounted) {
-        setState(() {
-          _isLoadingLocation = false;
-        });
-      }
-    }
+  String _formatDateOption(DateTime dt, {bool isInstant = false}) {
+    if (isInstant) return 'Instant Dispatch (Now)';
+    final y = dt.year.toString().padLeft(4, '0');
+    final m = dt.month.toString().padLeft(2, '0');
+    final d = dt.day.toString().padLeft(2, '0');
+    return '$y-$m-$d';
   }
 
   @override
   void initState() {
     super.initState();
-    // Default select first item
+    final appState = Provider.of<AppState>(context, listen: false);
+    final savedLoc = (appState.currentUserModel?.location ?? '').trim();
+    _addressController = TextEditingController(
+      text: savedLoc.isNotEmpty ? savedLoc : '12, 2nd Avenue, Anna Nagar, Chennai',
+    );
+    final now = DateTime.now();
+    _dateOptions = [
+      _formatDateOption(now, isInstant: true),
+      _formatDateOption(now.add(const Duration(days: 1))),
+      _formatDateOption(now.add(const Duration(days: 2))),
+      _formatDateOption(now.add(const Duration(days: 3))),
+    ];
+    _selectedDate = _dateOptions.first;
     if (widget.category.items.isNotEmpty) {
       _selectedItem = widget.category.items.first;
     }
@@ -123,29 +97,136 @@ class _BookServiceScreenState extends State<BookServiceScreen> {
     super.dispose();
   }
 
-  void _confirmBooking() async {
-    if (_selectedItem == null) return;
-    
+  Future<void> _fetchLiveLocation() async {
+    setState(() => _isLoadingLocation = true);
+    try {
+      final serviceEnabled = await Geolocator.isLocationServiceEnabled();
+      if (!serviceEnabled) {
+        throw Exception('Location services are disabled.');
+      }
+
+      var permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+        if (permission == LocationPermission.denied) {
+          throw Exception('Location permissions are denied.');
+        }
+      }
+
+      if (permission == LocationPermission.deniedForever) {
+        throw Exception(
+          'Location permissions are permanently denied.',
+        );
+      }
+
+      final position = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+        ),
+      );
+      final placemarks = await placemarkFromCoordinates(
+        position.latitude,
+        position.longitude,
+      );
+
+      if (placemarks.isNotEmpty && mounted) {
+        final place = placemarks.first;
+        final newCity =
+            place.locality ?? place.subAdministrativeArea ?? 'Unknown City';
+        final state = place.administrativeArea ?? '';
+        final fullAddress = '${place.street}, $newCity, $state';
+        final locationKey = state.isNotEmpty ? '$newCity, $state' : newCity;
+
+        if (!_locationFees.containsKey(locationKey)) {
+          _locationFees[locationKey] = 20.0;
+        }
+
+        setState(() {
+          _selectedLocation = locationKey;
+          _addressController.text = fullAddress;
+          _pickedLat = position.latitude;
+          _pickedLng = position.longitude;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to get location: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isLoadingLocation = false);
+    }
+  }
+
+  String? _buildScheduledIso() {
+    if (_selectedDate.startsWith('Instant')) return null;
+    final baseDate = DateTime.tryParse(_selectedDate);
+    if (baseDate == null) return null;
+    int hour = 10;
+    if (_selectedSlot.startsWith('08:')) hour = 8;
+    if (_selectedSlot.startsWith('10:')) hour = 10;
+    if (_selectedSlot.startsWith('01:')) hour = 13;
+    if (_selectedSlot.startsWith('03:')) hour = 15;
+    if (_selectedSlot.startsWith('06:')) hour = 18;
+    return DateTime.utc(baseDate.year, baseDate.month, baseDate.day, hour, 0)
+        .toIso8601String();
+  }
+
+  Future<void> _confirmBooking() async {
+    if (_selectedItem == null || _isBooking) return;
+    final cleanAddress = _addressController.text.trim();
+    if (cleanAddress.length < 3) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          backgroundColor: FixoraColors.error,
+          content: Text('Please enter a complete pickup address (at least 3 characters).'),
+        ),
+      );
+      return;
+    }
+
+    setState(() => _isBooking = true);
+
     final appState = Provider.of<AppState>(context, listen: false);
-    
-    // Create the booking
-    final double locationFee = _locationFees[_selectedLocation] ?? 0.0;
-    final double basePrice = _selectedItem!.basePrice + locationFee;
-    await appState.createBooking(
+    final locationFee = _locationFees[_selectedLocation] ?? 0.0;
+    final basePrice = _selectedItem!.basePrice + locationFee;
+    final zoneCoord = _zoneCoords[_selectedLocation];
+    final isInstant = _selectedDate.startsWith('Instant');
+
+    final result = await appState.createBooking(
       categoryName: widget.category.name,
       serviceName: _selectedItem!.name,
       price: basePrice,
       date: _selectedDate,
       timeSlot: _selectedSlot,
-      address: _addressController.text.trim(),
+      address: cleanAddress,
+      serviceItemId: _selectedItem!.backendId,
+      serviceSlug: _selectedItem!.slug,
+      bookingType: isInstant ? 'instant' : 'scheduled',
+      scheduledTimeIso: isInstant ? null : _buildScheduledIso(),
+      latitude: _pickedLat ?? zoneCoord?.lat ?? 13.0850,
+      longitude: _pickedLng ?? zoneCoord?.lng ?? 80.2101,
     );
 
     if (!mounted) return;
-    // Navigate to Searching Technician Screen
-    final newBooking = appState.bookings.first;
+    setState(() => _isBooking = false);
+
+    if (result.booking == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: FixoraColors.error,
+          content: Text(
+            result.errorMessage ?? 'Could not create booking. Please try again.',
+          ),
+        ),
+      );
+      return;
+    }
+
     Navigator.of(context).pushReplacement(
-      MaterialPageRoute(
-        builder: (context) => SearchingTechnicianScreen(bookingId: newBooking.id),
+      SmoothPageRoute(
+        page: SearchingTechnicianScreen(bookingId: result.booking!.id),
       ),
     );
   }
@@ -153,198 +234,154 @@ class _BookServiceScreenState extends State<BookServiceScreen> {
   @override
   Widget build(BuildContext context) {
     final appState = Provider.of<AppState>(context);
+    final horizontalPad = FixoraSpacing.horizontalPadding(context);
 
     return Scaffold(
-      backgroundColor: const Color(0xFF0F0F0F),
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white70),
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-        title: Text(
-          widget.category.name.toUpperCase(),
-          style: GoogleFonts.outfit(
-            fontSize: 14,
-            fontWeight: FontWeight.w600,
-            letterSpacing: 2,
-            color: const Color(0xFFFF5A00),
-          ),
-        ),
-        centerTitle: true,
+      backgroundColor: FixoraColors.primaryBackground,
+      appBar: FixoraAppBar(
+        title: 'Schedule Service',
+        subtitle: widget.category.name,
       ),
-      body: SingleChildScrollView(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 12.0),
+      body: SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          padding: EdgeInsets.fromLTRB(
+            horizontalPad,
+            FixoraSpacing.sm,
+            horizontalPad,
+            FixoraSpacing.xl,
+          ),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // 1. Service Items List Selection
-              Text(
-                'SELECT SOLUTION',
-                style: GoogleFonts.outfit(
-                  fontSize: 10,
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: 1.5,
-                  color: const Color(0xFF888888),
-                ),
-              ),
-              const SizedBox(height: 10),
-              Column(
-                children: widget.category.items.map((item) {
-                  final isSelected = _selectedItem?.id == item.id;
-                  return GestureDetector(
+              Text('SELECT SOLUTION', style: FixoraTypography.eyebrow),
+              const SizedBox(height: FixoraSpacing.sm),
+              ...widget.category.items.map((item) {
+                final isSelected = _selectedItem?.id == item.id;
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: FixoraSpacing.sm),
+                  child: FixoraCard(
                     onTap: () {
-                      setState(() {
-                        _selectedItem = item;
-                      });
+                      HapticFeedback.selectionClick();
+                      setState(() => _selectedItem = item);
                     },
-                    child: Container(
-                      margin: const EdgeInsets.only(bottom: 12),
-                      padding: const EdgeInsets.all(16),
-                      decoration: BoxDecoration(
-                        color: isSelected ? const Color(0xFF1E1C15) : const Color(0xFF151515),
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: isSelected ? const Color(0xFFFF5A00) : const Color(0xFFFF5A00).withValues(alpha: 0.08),
-                          width: isSelected ? 1.5 : 1,
+                    isSelected: isSelected,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          item.name,
+                          style: FixoraTypography.titleMedium.copyWith(
+                            fontSize: 15,
+                          ),
                         ),
-                      ),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  item.name,
-                                  style: GoogleFonts.outfit(
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w600,
-                                    color: Colors.white,
-                                  ),
-                                ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  item.description,
-                                  style: GoogleFonts.outfit(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w300,
-                                    color: Colors.grey[500],
-                                    height: 1.3,
-                                  ),
-                                ),
-                                const SizedBox(height: 8),
-                                Row(
-                                  children: [
-                                    const Icon(Icons.timer_outlined, color: Color(0xFFFF5A00), size: 12),
-                                    const SizedBox(width: 4),
-                                    Text(
-                                      'Duration: ${item.duration}',
-                                      style: GoogleFonts.outfit(
-                                        fontSize: 10,
-                                        fontWeight: FontWeight.w400,
-                                        color: Colors.grey[400],
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ],
+                        const SizedBox(height: 4),
+                        Text(
+                          item.description,
+                          style: FixoraTypography.bodySmall,
+                        ),
+                        const SizedBox(height: FixoraSpacing.sm),
+                        Row(
+                          children: [
+                            const Icon(
+                              Icons.timer_outlined,
+                              color: FixoraColors.primaryAccent,
+                              size: 14,
                             ),
-                          ),
-                          const SizedBox(width: 12),
-                          Text(
-                            appState.formatPrice(item.basePrice),
-                            style: GoogleFonts.outfit(
-                              fontSize: 18,
-                              fontWeight: FontWeight.w700,
-                              color: const Color(0xFFFF5A00),
+                            const SizedBox(width: 4),
+                            Expanded(
+                              child: Text(
+                                'Duration: ${item.duration}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: FixoraTypography.caption,
+                              ),
                             ),
-                          ),
-                        ],
-                      ),
+                            const SizedBox(width: FixoraSpacing.sm),
+                            Text(
+                              appState.formatPrice(item.basePrice),
+                              style: FixoraTypography.titleLarge.copyWith(
+                                color: FixoraColors.primaryAccent,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
                     ),
-                  );
-                }).toList(),
-              ),
-              const SizedBox(height: 24),
-
-              // 2. Service Location Selection
-              Text(
-                'SERVICE LOCATION',
-                style: GoogleFonts.outfit(
-                  fontSize: 10,
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: 1.5,
-                  color: const Color(0xFF888888),
-                ),
-              ),
-              const SizedBox(height: 10),
+                  ),
+                );
+              }),
+              const SizedBox(height: FixoraSpacing.md),
+              Text('SERVICE ZONE', style: FixoraTypography.eyebrow),
+              const SizedBox(height: FixoraSpacing.xs),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: FixoraSpacing.md,
+                  vertical: 4,
+                ),
                 decoration: BoxDecoration(
-                  color: const Color(0xFF151515),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: const Color(0xFFFF5A00).withValues(alpha: 0.08)),
+                  color: FixoraColors.inputSurface,
+                  borderRadius: BorderRadius.circular(FixoraSpacing.radiusMd),
+                  border: Border.all(color: FixoraColors.border),
                 ),
                 child: DropdownButtonHideUnderline(
                   child: DropdownButton<String>(
                     value: _selectedLocation,
                     isExpanded: true,
-                    dropdownColor: const Color(0xFF151515),
-                    icon: const Icon(Icons.arrow_drop_down, color: Color(0xFFFF5A00)),
-                    style: GoogleFonts.outfit(color: Colors.white, fontSize: 13),
-                    items: _locationFees.keys.map((String location) {
+                    dropdownColor: FixoraColors.elevatedSurface,
+                    icon: const Icon(
+                      Icons.keyboard_arrow_down_rounded,
+                      color: FixoraColors.primaryAccent,
+                    ),
+                    style: FixoraTypography.bodyLarge,
+                    items: _locationFees.keys.map((location) {
                       return DropdownMenuItem<String>(
                         value: location,
                         child: Text(location),
                       );
                     }).toList(),
-                    onChanged: (String? newValue) {
-                      if (newValue != null) {
-                        setState(() {
-                          _selectedLocation = newValue;
-                        });
+                    onChanged: (value) {
+                      if (value != null) {
+                        setState(() => _selectedLocation = value);
                       }
                     },
                   ),
                 ),
               ),
-              const SizedBox(height: 24),
-
-              // 3. Service Address Configuration
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              const SizedBox(height: FixoraSpacing.lg),
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: FixoraSpacing.sm,
+                runSpacing: 4,
                 children: [
-                  Text(
-                    'DELIVERY ADDRESS',
-                    style: GoogleFonts.outfit(
-                      fontSize: 10,
-                      fontWeight: FontWeight.w600,
-                      letterSpacing: 1.5,
-                      color: const Color(0xFF888888),
-                    ),
-                  ),
+                  Text('DELIVERY ADDRESS', style: FixoraTypography.eyebrow),
                   GestureDetector(
                     onTap: _isLoadingLocation ? null : _fetchLiveLocation,
                     child: Row(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        _isLoadingLocation
-                            ? const SizedBox(
-                                width: 12,
-                                height: 12,
-                                child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFFFF5A00)),
-                              )
-                            : const Icon(Icons.my_location_rounded, color: Color(0xFFFF5A00), size: 14),
-                        const SizedBox(width: 4),
+                        if (_isLoadingLocation)
+                          const SizedBox(
+                            width: 12,
+                            height: 12,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: FixoraColors.primaryAccent,
+                            ),
+                          )
+                        else
+                          const Icon(
+                            Icons.my_location_rounded,
+                            color: FixoraColors.primaryAccent,
+                            size: 14,
+                          ),
+                        const SizedBox(width: 5),
                         Text(
                           'Use Live Location',
-                          style: GoogleFonts.outfit(
-                            fontSize: 10,
+                          style: FixoraTypography.caption.copyWith(
+                            color: FixoraColors.primaryAccent,
                             fontWeight: FontWeight.w600,
-                            color: const Color(0xFFFF5A00),
                           ),
                         ),
                       ],
@@ -352,170 +389,113 @@ class _BookServiceScreenState extends State<BookServiceScreen> {
                   ),
                 ],
               ),
-              const SizedBox(height: 10),
-              TextFormField(
+              const SizedBox(height: FixoraSpacing.xs),
+              FixoraInputField(
                 controller: _addressController,
-                style: GoogleFonts.outfit(color: Colors.white, fontSize: 13),
-                decoration: InputDecoration(
-                  prefixIcon: const Icon(Icons.location_on_rounded, color: Color(0xFFFF5A00), size: 18),
-                  filled: true,
-                  fillColor: const Color(0xFF151515),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide(color: const Color(0xFFFF5A00).withValues(alpha: 0.08)),
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: const BorderSide(color: Color(0xFFFF5A00)),
-                  ),
-                ),
+                hintText: 'Street address & landmark',
+                prefixIcon: Icons.location_on_outlined,
               ),
-              const SizedBox(height: 24),
-
-              // 4. Date Selection
-              Text(
-                'DATE',
-                style: GoogleFonts.outfit(
-                  fontSize: 10,
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: 1.5,
-                  color: const Color(0xFF888888),
-                ),
-              ),
-              const SizedBox(height: 10),
+              const SizedBox(height: FixoraSpacing.lg),
+              Text('PREFERRED DATE', style: FixoraTypography.eyebrow),
+              const SizedBox(height: FixoraSpacing.xs),
               SizedBox(
                 height: 40,
-                child: ListView.builder(
+                child: ListView.separated(
                   scrollDirection: Axis.horizontal,
                   itemCount: _dateOptions.length,
+                  separatorBuilder: (_, _) =>
+                      const SizedBox(width: FixoraSpacing.xs),
                   itemBuilder: (context, index) {
                     final date = _dateOptions[index];
                     final isSelected = _selectedDate == date;
-                    return GestureDetector(
-                      onTap: () {
-                        setState(() {
-                          _selectedDate = date;
-                        });
-                      },
-                      child: Container(
-                        margin: const EdgeInsets.only(right: 8),
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
-                        decoration: BoxDecoration(
-                          color: isSelected ? const Color(0xFFFF5A00) : const Color(0xFF151515),
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(
-                            color: isSelected ? const Color(0xFFFF5A00) : const Color(0xFFFF5A00).withValues(alpha: 0.1),
-                          ),
-                        ),
-                        child: Center(
-                          child: Text(
-                            date,
-                            style: GoogleFonts.outfit(
-                              fontSize: 12,
-                              fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
-                              color: isSelected ? Colors.black : Colors.white70,
-                            ),
-                          ),
-                        ),
-                      ),
+                    return _buildChoiceChip(
+                      label: date,
+                      isSelected: isSelected,
+                      onTap: () => setState(() => _selectedDate = date),
                     );
                   },
                 ),
               ),
-              const SizedBox(height: 24),
-
-              // 5. Time Slot Selection
-              Text(
-                'PREMIUM TIME SLOTS',
-                style: GoogleFonts.outfit(
-                  fontSize: 10,
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: 1.5,
-                  color: const Color(0xFF888888),
-                ),
-              ),
-              const SizedBox(height: 10),
+              const SizedBox(height: FixoraSpacing.lg),
+              Text('TIME SLOT', style: FixoraTypography.eyebrow),
+              const SizedBox(height: FixoraSpacing.xs),
               Wrap(
-                spacing: 8,
-                runSpacing: 8,
+                spacing: FixoraSpacing.xs,
+                runSpacing: FixoraSpacing.xs,
                 children: _slots.map((slot) {
-                  final isSelected = _selectedSlot == slot;
-                  return GestureDetector(
-                    onTap: () {
-                      setState(() {
-                        _selectedSlot = slot;
-                      });
-                    },
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                      decoration: BoxDecoration(
-                        color: isSelected ? const Color(0xFFFF5A00) : const Color(0xFF151515),
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(
-                          color: isSelected ? const Color(0xFFFF5A00) : const Color(0xFFFF5A00).withValues(alpha: 0.1),
-                        ),
-                      ),
-                      child: Text(
-                        slot,
-                        style: GoogleFonts.outfit(
-                          fontSize: 11,
-                          fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
-                          color: isSelected ? Colors.black : Colors.white70,
-                        ),
-                      ),
-                    ),
+                  return _buildChoiceChip(
+                    label: slot,
+                    isSelected: _selectedSlot == slot,
+                    onTap: () => setState(() => _selectedSlot = slot),
                   );
                 }).toList(),
               ),
-              const SizedBox(height: 36),
-
-              // 6. Billing details summary
               if (_selectedItem != null) ...[
-                Container(
-                  padding: const EdgeInsets.all(18),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF121212),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: const Color(0xFFFF5A00).withValues(alpha: 0.1)),
-                  ),
+                const SizedBox(height: FixoraSpacing.xl),
+                FixoraCard(
+                  gradient: FixoraColors.cardGradient,
+                  padding: const EdgeInsets.all(FixoraSpacing.md),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Text(
                         'BILLING SUMMARY',
-                        style: GoogleFonts.outfit(
-                          fontSize: 10,
-                          fontWeight: FontWeight.w600,
-                          letterSpacing: 1.5,
-                          color: const Color(0xFFFF5A00),
+                        style: FixoraTypography.eyebrow,
+                      ),
+                      const SizedBox(height: FixoraSpacing.sm),
+                      _buildBillRow(
+                        'Base Service Cost',
+                        appState.formatPrice(_selectedItem!.basePrice),
+                      ),
+                      const SizedBox(height: 6),
+                      _buildBillRow(
+                        'Location Fee ($_selectedLocation)',
+                        appState.formatPrice(_locationFees[_selectedLocation]!),
+                      ),
+                      const SizedBox(height: 6),
+                      _buildBillRow(
+                        'Service Guarantee Fee (5%)',
+                        appState.formatPrice(
+                          (_selectedItem!.basePrice +
+                                  _locationFees[_selectedLocation]!) *
+                              0.05,
                         ),
                       ),
-                      const SizedBox(height: 12),
-                      _buildBillRow('Base Service Cost', appState.formatPrice(_selectedItem!.basePrice)),
                       const SizedBox(height: 6),
-                      _buildBillRow('Location Fee ($_selectedLocation)', appState.formatPrice(_locationFees[_selectedLocation]!)),
-                      const SizedBox(height: 6),
-                      _buildBillRow('Luxury Guarantee Fee (5%)', appState.formatPrice((_selectedItem!.basePrice + _locationFees[_selectedLocation]!) * 0.05)),
-                      const SizedBox(height: 6),
-                      _buildBillRow('VAT / Sales Tax (8%)', appState.formatPrice((_selectedItem!.basePrice + _locationFees[_selectedLocation]!) * 0.08)),
-                      const Divider(color: Colors.white10, height: 24),
+                      _buildBillRow(
+                        'VAT / Sales Tax (8%)',
+                        appState.formatPrice(
+                          (_selectedItem!.basePrice +
+                                  _locationFees[_selectedLocation]!) *
+                              0.08,
+                        ),
+                      ),
+                      const Padding(
+                        padding: EdgeInsets.symmetric(
+                          vertical: FixoraSpacing.sm,
+                        ),
+                        child: Divider(),
+                      ),
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text(
-                            'Grand Total',
-                            style: GoogleFonts.outfit(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w600,
-                              color: Colors.white,
+                          Expanded(
+                            child: Text(
+                              'Grand Total',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: FixoraTypography.titleMedium,
                             ),
                           ),
+                          const SizedBox(width: FixoraSpacing.sm),
                           Text(
-                            appState.formatPrice((_selectedItem!.basePrice + _locationFees[_selectedLocation]!) * 1.13),
-                            style: GoogleFonts.outfit(
-                              fontSize: 18,
-                              fontWeight: FontWeight.w700,
-                              color: const Color(0xFFFF5A00),
+                            appState.formatPrice(
+                              (_selectedItem!.basePrice +
+                                      _locationFees[_selectedLocation]!) *
+                                  1.13,
+                            ),
+                            style: FixoraTypography.titleLarge.copyWith(
+                              color: FixoraColors.primaryAccent,
                             ),
                           ),
                         ],
@@ -524,24 +504,55 @@ class _BookServiceScreenState extends State<BookServiceScreen> {
                   ),
                 ),
               ],
-              const SizedBox(height: 30),
-
-              // Booking CTA Button
-              NeumorphicButton(
-                baseColor: _selectedItem == null ? Colors.grey[850]! : const Color(0xFFFF5A00),
-                onPressed: _selectedItem == null ? () {} : _confirmBooking,
-                child: Text(
-                  'CONFIRM APPOINTMENT',
-                  style: GoogleFonts.outfit(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                    color: Colors.black,
-                    letterSpacing: 1.5,
-                  ),
-                ),
+              const SizedBox(height: FixoraSpacing.xl),
+              FixoraPrimaryButton(
+                label: 'Confirm Appointment',
+                icon: Icons.check_circle_outline_rounded,
+                isLoading: _isBooking,
+                onPressed: _selectedItem == null ? null : _confirmBooking,
               ),
-              const SizedBox(height: 30),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildChoiceChip({
+    required String label,
+    required bool isSelected,
+    required VoidCallback onTap,
+  }) {
+    return GestureDetector(
+      onTap: () {
+        HapticFeedback.selectionClick();
+        onTap();
+      },
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        padding: const EdgeInsets.symmetric(
+          horizontal: FixoraSpacing.md,
+          vertical: 9,
+        ),
+        decoration: BoxDecoration(
+          color: isSelected
+              ? FixoraColors.accentSoftFill
+              : FixoraColors.cardBackground,
+          borderRadius: BorderRadius.circular(FixoraSpacing.radiusPill),
+          border: Border.all(
+            color: isSelected
+                ? FixoraColors.primaryAccent
+                : FixoraColors.border,
+          ),
+        ),
+        child: Text(
+          label,
+          style: FixoraTypography.caption.copyWith(
+            fontSize: 12,
+            fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
+            color: isSelected
+                ? FixoraColors.primaryAccent
+                : FixoraColors.textSecondary,
           ),
         ),
       ),
@@ -552,13 +563,21 @@ class _BookServiceScreenState extends State<BookServiceScreen> {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Text(
-          label,
-          style: GoogleFonts.outfit(fontSize: 12, color: Colors.grey[500], fontWeight: FontWeight.w300),
+        Expanded(
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: FixoraTypography.bodySmall,
+          ),
         ),
+        const SizedBox(width: FixoraSpacing.sm),
         Text(
           amount,
-          style: GoogleFonts.outfit(fontSize: 12, color: Colors.white, fontWeight: FontWeight.w400),
+          style: FixoraTypography.bodySmall.copyWith(
+            color: FixoraColors.textPrimary,
+            fontWeight: FontWeight.w500,
+          ),
         ),
       ],
     );

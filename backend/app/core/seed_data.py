@@ -37,6 +37,22 @@ SEED_CATEGORIES = [
                 "base_price": Decimal("450.00"),
                 "estimated_duration_minutes": 45,
                 "is_emergency_supported": True
+            },
+            {
+                "slug": "car-breakdown-assistance",
+                "name": "Car Breakdown Assistance",
+                "description": "Emergency roadside towing triage, engine stall diagnostics, and emergency recovery.",
+                "base_price": Decimal("550.00"),
+                "estimated_duration_minutes": 45,
+                "is_emergency_supported": True
+            },
+            {
+                "slug": "two-wheeler-repair",
+                "name": "Two-Wheeler Repair",
+                "description": "On-spot scooter and motorcycle starting trouble, spark plug, chain, and puncture repair.",
+                "base_price": Decimal("220.00"),
+                "estimated_duration_minutes": 30,
+                "is_emergency_supported": True
             }
         ]
     },
@@ -61,6 +77,14 @@ SEED_CATEGORIES = [
                 "base_price": Decimal("200.00"),
                 "estimated_duration_minutes": 35,
                 "is_emergency_supported": False
+            },
+            {
+                "slug": "electrical-repair",
+                "name": "Electrical Repair & Wiring Check",
+                "description": "Residential switchboard repair, socket replacement, inverter wiring, and fault diagnostics.",
+                "base_price": Decimal("280.00"),
+                "estimated_duration_minutes": 40,
+                "is_emergency_supported": True
             }
         ]
     },
@@ -107,6 +131,14 @@ SEED_CATEGORIES = [
                 "name": "Refrigerator Compressor & Cooling Triage",
                 "description": "Thermostat testing, defrost timer check, and compressor relay replacement.",
                 "base_price": Decimal("450.00"),
+                "estimated_duration_minutes": 50,
+                "is_emergency_supported": False
+            },
+            {
+                "slug": "washing-machine-repair",
+                "name": "Washing Machine Repair",
+                "description": "Front/top load drum, inlet valve, drain pump, and spin motor diagnostic repair.",
+                "base_price": Decimal("420.00"),
                 "estimated_duration_minutes": 50,
                 "is_emergency_supported": False
             }

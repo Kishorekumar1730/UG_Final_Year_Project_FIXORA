@@ -57,13 +57,15 @@ def recommend_providers(
 def match_booking(
     identifier: str,
     limit: int = 5,
+    top_k: Optional[int] = None,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    effective_limit = top_k if top_k is not None else limit
     payload = MatchingRequestCreate(
         booking_reference=identifier if not identifier.isdigit() else None,
         booking_id=int(identifier) if identifier.isdigit() else None,
-        limit=limit,
+        limit=effective_limit,
     )
     result = execute_matching_workflow(db, payload, current_user=current_user)
     return StandardResponse(

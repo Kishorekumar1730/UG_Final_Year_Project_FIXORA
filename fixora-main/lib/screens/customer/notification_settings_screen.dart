@@ -1,14 +1,21 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
+import '../../theme/fixora_colors.dart';
+import '../../theme/fixora_spacing.dart';
+import '../../theme/fixora_typography.dart';
+import '../../widgets/fixora_buttons.dart';
+import '../../widgets/fixora_card.dart';
+import '../../widgets/fixora_common.dart';
 
 class NotificationSettingsScreen extends StatefulWidget {
   const NotificationSettingsScreen({super.key});
 
   @override
-  State<NotificationSettingsScreen> createState() => _NotificationSettingsScreenState();
+  State<NotificationSettingsScreen> createState() =>
+      _NotificationSettingsScreenState();
 }
 
-class _NotificationSettingsScreenState extends State<NotificationSettingsScreen> {
+class _NotificationSettingsScreenState
+    extends State<NotificationSettingsScreen> {
   bool _allNotifications = true;
   bool _specialDeals = true;
   bool _bookingUpdates = true;
@@ -20,234 +27,178 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
     'Classic Bell',
     'Modern Pulse',
     'Soft Beep',
-    'Silent (Vibrate Only)'
+    'Silent (Vibrate Only)',
   ];
 
-  Widget _buildSwitchTile({required String title, required String subtitle, required bool value, required ValueChanged<bool> onChanged}) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 16),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      decoration: BoxDecoration(
-        color: const Color(0xFF151515),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.white10),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: GoogleFonts.outfit(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600,
-                    color: Colors.white,
+  Widget _buildSwitchTile({
+    required String title,
+    required String subtitle,
+    required bool value,
+    required ValueChanged<bool> onChanged,
+  }) {
+    final canToggle = _allNotifications || title == 'Allow All Notifications';
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: FixoraSpacing.sm),
+      child: FixoraCard(
+        padding: const EdgeInsets.symmetric(
+          horizontal: FixoraSpacing.md,
+          vertical: FixoraSpacing.sm,
+        ),
+        borderRadius: FixoraSpacing.radiusMd,
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: FixoraTypography.titleMedium.copyWith(fontSize: 15),
                   ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  subtitle,
-                  style: GoogleFonts.outfit(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w300,
-                    color: Colors.grey[500],
-                  ),
-                ),
-              ],
+                  const SizedBox(height: 3),
+                  Text(subtitle, style: FixoraTypography.caption),
+                ],
+              ),
             ),
-          ),
-          Switch(
-            value: value,
-            onChanged: _allNotifications || title == 'Allow All Notifications' ? onChanged : null,
-            activeThumbColor: const Color(0xFFFF5A00),
-            activeTrackColor: const Color(0xFFFF5A00).withValues(alpha: 0.3),
-            inactiveThumbColor: Colors.grey[400],
-            inactiveTrackColor: Colors.grey[800],
-          ),
-        ],
+            const SizedBox(width: FixoraSpacing.sm),
+            Switch(
+              value: value,
+              onChanged: canToggle ? onChanged : null,
+            ),
+          ],
+        ),
       ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final horizontalPad = FixoraSpacing.horizontalPadding(context);
+
     return Scaffold(
-      backgroundColor: const Color(0xFF0F0F0F),
-      appBar: AppBar(
-        backgroundColor: const Color(0xFF141414),
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white70),
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-        title: Text(
-          'NOTIFICATION SETTINGS',
-          style: GoogleFonts.outfit(
-            fontSize: 14,
-            fontWeight: FontWeight.w700,
-            letterSpacing: 2,
-            color: Colors.white,
+      backgroundColor: FixoraColors.primaryBackground,
+      appBar: const FixoraAppBar(title: 'Notification Settings'),
+      body: SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          padding: EdgeInsets.fromLTRB(
+            horizontalPad,
+            FixoraSpacing.md,
+            horizontalPad,
+            FixoraSpacing.xl,
           ),
-        ),
-        centerTitle: true,
-      ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(24.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'GENERAL',
-              style: GoogleFonts.outfit(
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-                color: const Color(0xFF00E5FF),
-                letterSpacing: 1.5,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('GENERAL', style: FixoraTypography.eyebrow),
+              const SizedBox(height: FixoraSpacing.sm),
+              _buildSwitchTile(
+                title: 'Allow All Notifications',
+                subtitle: 'Enable or disable all alerts from Fixora',
+                value: _allNotifications,
+                onChanged: (val) {
+                  setState(() {
+                    _allNotifications = val;
+                    if (!val) {
+                      _specialDeals = false;
+                      _bookingUpdates = false;
+                      _promotionalMessages = false;
+                    } else {
+                      _specialDeals = true;
+                      _bookingUpdates = true;
+                    }
+                  });
+                },
               ),
-            ),
-            const SizedBox(height: 16),
-            _buildSwitchTile(
-              title: 'Allow All Notifications',
-              subtitle: 'Enable or disable all notifications from Fixora',
-              value: _allNotifications,
-              onChanged: (val) {
-                setState(() {
-                  _allNotifications = val;
-                  if (!val) {
-                    _specialDeals = false;
-                    _bookingUpdates = false;
-                    _promotionalMessages = false;
-                  } else {
-                    _specialDeals = true;
-                    _bookingUpdates = true;
-                  }
-                });
-              },
-            ),
-            const SizedBox(height: 24),
-
-            Text(
-              'CATEGORIES',
-              style: GoogleFonts.outfit(
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-                color: const Color(0xFF00E5FF),
-                letterSpacing: 1.5,
+              const SizedBox(height: FixoraSpacing.lg),
+              Text('CATEGORIES', style: FixoraTypography.eyebrow),
+              const SizedBox(height: FixoraSpacing.sm),
+              _buildSwitchTile(
+                title: 'Booking Updates',
+                subtitle:
+                    'Technician dispatch, arrival, and job completion status',
+                value: _bookingUpdates,
+                onChanged: (val) => setState(() => _bookingUpdates = val),
               ),
-            ),
-            const SizedBox(height: 16),
-            _buildSwitchTile(
-              title: 'Booking Updates',
-              subtitle: 'Get notified when technician arrives, starts work, etc.',
-              value: _bookingUpdates,
-              onChanged: (val) => setState(() => _bookingUpdates = val),
-            ),
-            _buildSwitchTile(
-              title: 'Special Deals',
-              subtitle: 'Receive exclusive discounts and special offers',
-              value: _specialDeals,
-              onChanged: (val) => setState(() => _specialDeals = val),
-            ),
-            _buildSwitchTile(
-              title: 'Promotional Messages',
-              subtitle: 'Stay updated with new features and services',
-              value: _promotionalMessages,
-              onChanged: (val) => setState(() => _promotionalMessages = val),
-            ),
-            const SizedBox(height: 24),
-
-            Text(
-              'SOUND & TUNE',
-              style: GoogleFonts.outfit(
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-                color: const Color(0xFF00E5FF),
-                letterSpacing: 1.5,
+              _buildSwitchTile(
+                title: 'Special Deals',
+                subtitle: 'Receive exclusive discounts and seasonal offers',
+                value: _specialDeals,
+                onChanged: (val) => setState(() => _specialDeals = val),
               ),
-            ),
-            const SizedBox(height: 16),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-              decoration: BoxDecoration(
-                color: const Color(0xFF151515),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: Colors.white10),
+              _buildSwitchTile(
+                title: 'Promotional Messages',
+                subtitle: 'Stay updated with new services and platform news',
+                value: _promotionalMessages,
+                onChanged: (val) => setState(() => _promotionalMessages = val),
               ),
-              child: DropdownButtonHideUnderline(
-                child: DropdownButton<String>(
-                  value: _selectedTune,
-                  isExpanded: true,
-                  dropdownColor: const Color(0xFF1E1E1E),
-                  icon: const Icon(Icons.music_note_rounded, color: Color(0xFFFF5A00)),
-                  style: GoogleFonts.outfit(
-                    fontSize: 16,
-                    color: Colors.white,
-                    fontWeight: FontWeight.w500,
-                  ),
-                  onChanged: _allNotifications
-                      ? (String? newValue) {
-                          if (newValue != null) {
-                            setState(() {
-                              _selectedTune = newValue;
-                            });
+              const SizedBox(height: FixoraSpacing.lg),
+              Text('SOUND & TUNE', style: FixoraTypography.eyebrow),
+              const SizedBox(height: FixoraSpacing.sm),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: FixoraSpacing.md,
+                  vertical: 4,
+                ),
+                decoration: BoxDecoration(
+                  color: FixoraColors.inputSurface,
+                  borderRadius: BorderRadius.circular(FixoraSpacing.radiusMd),
+                  border: Border.all(color: FixoraColors.border),
+                ),
+                child: DropdownButtonHideUnderline(
+                  child: DropdownButton<String>(
+                    value: _selectedTune,
+                    isExpanded: true,
+                    dropdownColor: FixoraColors.elevatedSurface,
+                    icon: const Icon(
+                      Icons.music_note_rounded,
+                      color: FixoraColors.primaryAccent,
+                    ),
+                    style: FixoraTypography.bodyLarge,
+                    onChanged: _allNotifications
+                        ? (newValue) {
+                            if (newValue != null) {
+                              setState(() => _selectedTune = newValue);
+                            }
                           }
-                        }
-                      : null,
-                  items: _tunes.map<DropdownMenuItem<String>>((String value) {
-                    return DropdownMenuItem<String>(
-                      value: value,
-                      child: Text(value),
-                    );
-                  }).toList(),
+                        : null,
+                    items: _tunes.map((value) {
+                      return DropdownMenuItem<String>(
+                        value: value,
+                        child: Text(value),
+                      );
+                    }).toList(),
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Choose the sound that plays when you receive a notification.',
-              style: GoogleFonts.outfit(
-                fontSize: 12,
-                color: Colors.grey[600],
+              const SizedBox(height: FixoraSpacing.xs),
+              Text(
+                'Choose the sound that plays when you receive an alert.',
+                style: FixoraTypography.caption,
               ),
-            ),
-            const SizedBox(height: 40),
-            SizedBox(
-              width: double.infinity,
-              height: 56,
-              child: ElevatedButton(
+              const SizedBox(height: FixoraSpacing.xxl),
+              FixoraPrimaryButton(
+                label: 'Save Settings',
+                icon: Icons.check_rounded,
                 onPressed: () {
                   ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
+                    const SnackBar(
+                      backgroundColor: FixoraColors.success,
                       content: Text(
                         'Notification settings saved!',
-                        style: GoogleFonts.outfit(color: Colors.white),
+                        style: TextStyle(
+                          color: Colors.black,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
-                      backgroundColor: Colors.green[800],
                     ),
                   );
                   Navigator.of(context).pop();
                 },
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF232D3F),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                ),
-                child: Text(
-                  'Save Settings',
-                  style: GoogleFonts.outfit(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600,
-                    color: Colors.white,
-                    letterSpacing: 1.0,
-                  ),
-                ),
               ),
-            ),
-            const SizedBox(height: 30),
-          ],
+            ],
+          ),
         ),
       ),
     );
